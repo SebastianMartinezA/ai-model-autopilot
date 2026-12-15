@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Z.ai Mock</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    [role="menu"] button { display: block; width: 240px; text-align: left; padding: 8px; cursor: pointer; }
+    button[disabled] { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div id="composer">
+    <div contenteditable="true" style="border:1px solid #ccc;width:500px;min-height:40px"></div>
+    <button class="modelSelectorButton" aria-label="Select a model" aria-haspopup="menu" aria-expanded="false" type="button">GLM-5.3-Flash Max</button>
+  </div>
+  <div id="overlay-root"></div>
+  <script>
+    const CFG = /*CONFIG*/;
+    const MODELS = [
+      { id: 'glm-5.4', label: 'GLM-5.4' },
+      { id: 'x-preview-l', label: 'GLM-5.3-Flash' },
+      { id: 'glm-5.3', label: 'GLM-5.3' }
+    ];
+    const state = window.mockState = {
+      model: CFG.initialModel || 'x-preview-l',
+      clicks: [],
+      menuOpens: 0
+    };
+    const picker = document.querySelector('button.modelSelectorButton');
+    const overlay = document.getElementById('overlay-root');
+    let menu = null;
+    let expanded = false;
+
+    function make(tag, attrs = {}, text = '') {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function renderPicker() {
+      const m = MODELS.find((x) => x.id === state.model);
+      picker.textContent = (m ? m.label : state.model) + ' Max';
+      picker.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+
+    function closeMenu() {
+      expanded = false;
+      if (menu) { const node = menu; menu = null; node.remove(); }
+      renderPicker();
+    }
+
+    function openMenu() {
+      if (expanded) return;
+      expanded = true;
+      state.menuOpens += 1;
+      renderPicker();
+      menu = make('div', { role: 'menu' });
+      for (const model of MODELS) {
+        const locked = Boolean(CFG.lockModel === model.id);
+        const item = make('button', {
+          type: 'button',
+          'aria-label': 'model-item',
+          'data-value': model.id,
+          'data-selected': String(state.model === model.id),
+          ...(locked ? { disabled: '' } : {})
+        }, model.label);
+        item.addEventListener('click', () => {
+          if (locked) { state.clicks.push('locked:' + model.id); return; }
+          state.clicks.push(model.id);
+          state.model = model.id;
+          closeMenu();
+        });
+        menu.append(item);
+      }
+      overlay.append(menu);
+    }
+
+    picker.addEventListener('click', () => {
+      state.clicks.push('picker');
+      if (expanded) closeMenu(); else openMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenu();
+    });
+    renderPicker();
+  </script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ChatGPT Mock</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    [role="menuitemradio"] { display: block; width: 320px; text-align: left; padding: 8px; cursor: pointer; }
+    .label, .desc { display: block; }
+    .desc { font-size: 11px; color: #666; }
+  </style>
+</head>
+<body>
+  <form>
+    <div id="prompt-textarea" contenteditable="true" style="border:1px solid #ccc;width:500px;min-height:40px"></div>
+    <button data-testid="model-switcher-dropdown-button" aria-haspopup="menu" aria-expanded="false" type="button">Auto</button>
+  </form>
+  <div id="overlay-root"></div>
+  <script>
+    const CFG = /*CONFIG*/;
+    const ITEMS = [
+      { id: 'fast', label: 'Fast', desc: 'Quick answers' },
+      { id: 'balanced', label: 'Balanced', desc: 'Good for everyday tasks' },
+      { id: 'advanced', label: 'Advanced', desc: 'Deeper thinking' },
+      { id: 'very-high', label: 'Very High', desc: 'Harder problems' },
+      { id: 'pro', label: 'Pro', desc: 'Best for complex tasks' }
+    ];
+    const state = window.mockState = {
+      model: CFG.initialModel || 'balanced',
+      clicks: [],
+      menuOpens: 0
+    };
+    const picker = document.querySelector('[data-testid="model-switcher-dropdown-button"]');
+    const overlay = document.getElementById('overlay-root');
+    let menu = null;
+    let expanded = false;
+
+    function make(tag, attrs = {}, text = '') {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function labelOf(id) {
+      const item = ITEMS.find((x) => x.id === id);
+      return item ? item.label : id;
+    }
+
+    function renderPicker() {
+      picker.textContent = labelOf(state.model);
+      picker.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+
+    function closeMenu() {
+      expanded = false;
+      if (menu) { const node = menu; menu = null; node.remove(); }
+      renderPicker();
+    }
+
+    function openMenu() {
+      if (expanded) return;
+      expanded = true;
+      state.menuOpens += 1;
+      renderPicker();
+      menu = make('div', {
+        role: 'menu',
+        'data-testid': 'composer-intelligence-picker-content'
+      });
+      for (const item of ITEMS) {
+        const locked = Boolean(CFG.lockModel === item.id) || Boolean(item.locked);
+        const row = make('button', {
+          type: 'button',
+          role: 'menuitemradio',
+          'aria-checked': String(state.model === item.id),
+          ...(locked && CFG.disableLocked ? { disabled: '' } : {})
+        });
+        row.append(make('span', { class: 'label' }, item.label));
+        row.append(make('span', { class: 'desc' }, item.desc));
+        if (locked && !CFG.disableLocked) {
+          row.append(make('span', { 'data-testid': 'lock-icon' }, ''));
+          const lockIcon = make('span', {}, '');
+          lockIcon.setAttribute('data-testid', 'lock-icon');
+          row.append(lockIcon);
+        }
+        row.addEventListener('click', () => {
+          if (locked) { state.clicks.push('locked:' + item.id); return; }
+          state.clicks.push(item.id);
+          state.model = item.id;
+          closeMenu();
+        });
+        menu.append(row);
+      }
+      overlay.append(menu);
+    }
+
+    picker.addEventListener('click', () => {
+      state.clicks.push('picker');
+      if (expanded) closeMenu(); else openMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenu();
+    });
+    renderPicker();
+  </script>
+</body>
+</html>

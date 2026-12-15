@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gemini Mock</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    .input-area-container { display: flex; gap: 8px; align-items: center; border: 1px solid #ccc; padding: 12px; width: 640px; }
+    textarea { flex: 1; min-height: 44px; }
+    [role="menu"] { border: 1px solid #999; padding: 6px; margin-top: 8px; background: #fff; width: 280px; }
+    [role="menuitem"], [role="menuitemradio"] { display: block; width: 100%; text-align: left; padding: 6px; }
+    .sublabel { display: block; font-size: 11px; color: #666; }
+  </style>
+</head>
+<body>
+  <div class="input-area-container">
+    <textarea id="editor" placeholder="Preguntale algo a Gemini"></textarea>
+  </div>
+  <div id="overlay-root"></div>
+  <script>
+    const CFG = /*CONFIG*/;
+    const LEVELS = CFG.levels || ['low', 'medium', 'high'];
+    const LEVEL_LABELS = CFG.levelLabels || ['Low', 'Medium', 'High'];
+    const state = window.mockState = {
+      model: CFG.initialModel,
+      level: CFG.initialLevel || 'low',
+      clicks: [],
+      menuOpens: 0,
+      errors: [],
+      lateResetDone: false,
+      pickerReady: false
+    };
+    const composer = document.querySelector('.input-area-container');
+    const overlay = document.getElementById('overlay-root');
+    let picker = null;
+    let menu = null;
+    let submenu = null;
+    let expanded = false;
+
+    function make(tag, attrs = {}, text = '') {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function modelLabel(id) {
+      const model = CFG.models.find((entry) => entry.id === id);
+      return model ? model.label : id;
+    }
+
+    function renderPicker() {
+      if (!picker) {
+        picker = make('button', {
+          class: 'input-area-switch',
+          type: 'button',
+          'aria-haspopup': 'menu',
+          'aria-expanded': 'false',
+          'aria-controls': 'mode-menu'
+        });
+        composer.append(picker);
+        picker.addEventListener('click', () => {
+          state.clicks.push('picker');
+          if (expanded) closeMenus(); else openMenu();
+        });
+      }
+      picker.replaceChildren();
+      picker.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      picker.setAttribute('aria-label', 'Open mode picker, currently ' + modelLabel(state.model));
+      picker.append(document.createTextNode(modelLabel(state.model)));
+      const idx = LEVELS.indexOf(state.level);
+      if (idx > 0) {
+        picker.append(make('span', { class: 'picker-secondary-text' }, LEVEL_LABELS[idx]));
+      }
+    }
+
+    function closeMenus() {
+      expanded = false;
+      if (picker) picker.setAttribute('aria-expanded', 'false');
+      const nodes = [submenu, menu].filter(Boolean);
+      submenu = null;
+      menu = null;
+      for (const node of nodes) {
+        node.style.opacity = '0';
+        setTimeout(() => node.remove(), 30);
+      }
+    }
+
+    function renderLevels(container) {
+      LEVELS.forEach((level, index) => {
+        const item = make('button', {
+          type: 'button',
+          role: 'menuitemradio',
+          'data-level': level,
+          'aria-checked': String(state.level === level)
+        });
+        item.append(make('span', { class: 'label' }, LEVEL_LABELS[index]));
+        item.append(make('span', { class: 'sublabel' }, ' description ' + LEVEL_LABELS[index]));
+        item.addEventListener('click', () => {
+          state.clicks.push('level:' + level);
+          setTimeout(() => {
+            state.level = level;
+            for (const option of container.querySelectorAll('[role="menuitemradio"]')) {
+              option.setAttribute('aria-checked', String(option.getAttribute('data-level') === level));
+            }
+            renderPicker();
+            closeMenus();
+          }, CFG.commitDelay ?? 60);
+        });
+        container.append(item);
+      });
+    }
+
+    function openMenu() {
+      if (expanded) return;
+      expanded = true;
+      state.menuOpens += 1;
+      if (picker) picker.setAttribute('aria-expanded', 'true');
+      menu = make('div', { id: 'mode-menu', role: 'menu', 'data-test-id': 'gem-mode-menu' });
+      overlay.append(menu);
+      for (const model of CFG.models) {
+        const locked = Boolean(model.locked || model.lockedIconOnly);
+        const item = make('button', {
+          type: 'button',
+          role: 'menuitem',
+          'data-mode-id': model.id,
+          ...(locked && !model.lockedIconOnly ? { 'aria-disabled': 'true' } : {})
+        });
+        item.append(make('span', { class: 'label' }, model.label));
+        if (model.description) item.append(make('span', { class: 'sublabel' }, model.description));
+        if (locked) item.append(make('mat-icon', { 'data-mat-icon-name': 'lock' }));
+        item.addEventListener('click', () => {
+          if (locked) {
+            state.clicks.push('locked:' + model.id);
+            return;
+          }
+          state.clicks.push(model.id);
+          closeMenus();
+          setTimeout(() => {
+            state.model = model.id;
+            state.level = 'low';
+            renderPicker();
+            if (CFG.lateResetMs && model.id === CFG.targetModel && !state.lateResetDone) {
+              state.lateResetDone = true;
+              setTimeout(() => {
+                state.model = CFG.initialModel;
+                state.level = 'low';
+                renderPicker();
+              }, CFG.lateResetMs);
+            }
+          }, CFG.modelDelay ?? 60);
+        });
+        menu.append(item);
+      }
+      menu.append(make('hr', { role: 'separator' }));
+      if (CFG.nested) {
+        const trigger = make('button', {
+          type: 'button',
+          role: 'menuitem',
+          'aria-haspopup': 'menu',
+          'aria-expanded': 'false',
+          'aria-controls': 'thinking-menu'
+        });
+        trigger.append(make('span', { class: 'label' }, 'Thinking'));
+        const showSubmenu = () => {
+          if (trigger.getAttribute('aria-expanded') === 'true') return;
+          trigger.setAttribute('aria-expanded', 'true');
+          setTimeout(() => {
+            submenu = make('div', { id: 'thinking-menu', role: 'menu' });
+            overlay.append(submenu);
+            renderLevels(submenu);
+          }, CFG.submenuDelay ?? 30);
+        };
+        trigger.addEventListener('click', () => {
+          state.clicks.push('thinking-trigger');
+          showSubmenu();
+        });
+        trigger.addEventListener('mouseenter', showSubmenu);
+        menu.append(trigger);
+      } else {
+        renderLevels(menu);
+      }
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        if (expanded || menu || submenu) state.clicks.push('escape');
+        closeMenus();
+      }
+    });
+
+    if (CFG.pickerDelayMs) {
+      setTimeout(() => { state.pickerReady = true; renderPicker(); }, CFG.pickerDelayMs);
+    } else {
+      state.pickerReady = true;
+      renderPicker();
+    }
+  </script>
+</body>
+</html>

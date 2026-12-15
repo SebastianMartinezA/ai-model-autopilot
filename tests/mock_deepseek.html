@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>DeepSeek Mock</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    [role="radio"] { display: block; width: 240px; padding: 8px; cursor: pointer; }
+    .ds-toggle-button--selected { background: #d1fae5; }
+  </style>
+</head>
+<body>
+  <div id="composer">
+    <div contenteditable="true" style="border:1px solid #ccc;width:500px;min-height:40px"></div>
+    <button id="modeBtn" type="button">DeepSeek Instant</button>
+    <button id="thinkBtn" class="ds-toggle-button" type="button">DeepThink</button>
+  </div>
+  <div id="overlay-root"></div>
+  <script>
+    const CFG = /*CONFIG*/;
+    const MODES = [
+      { id: 'instant', label: 'Instant' },
+      { id: 'expert', label: 'Expert' },
+      { id: 'vision', label: 'Vision' }
+    ];
+    const state = window.mockState = {
+      model: CFG.initialModel || 'instant',
+      thinking: Boolean(CFG.initialThinking),
+      clicks: [],
+      menuOpens: 0
+    };
+    const modeBtn = document.getElementById('modeBtn');
+    const thinkBtn = document.getElementById('thinkBtn');
+    const overlay = document.getElementById('overlay-root');
+    let menu = null;
+    let expanded = false;
+
+    function make(tag, attrs = {}, text = '') {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function render() {
+      const m = MODES.find((x) => x.id === state.model);
+      modeBtn.textContent = 'DeepSeek ' + (m ? m.label : state.model);
+      modeBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      thinkBtn.classList.toggle('ds-toggle-button--selected', state.thinking);
+      thinkBtn.setAttribute('aria-pressed', String(state.thinking));
+    }
+
+    function closeMenu() {
+      expanded = false;
+      if (menu) { const node = menu; menu = null; node.remove(); }
+      render();
+    }
+
+    function openMenu() {
+      if (expanded) return;
+      expanded = true;
+      state.menuOpens += 1;
+      render();
+      menu = make('div', { role: 'menu' });
+      for (const mode of MODES) {
+        const item = make('div', {
+          role: 'radio',
+          'aria-checked': String(state.model === mode.id),
+          tabindex: '-1'
+        }, mode.label);
+        item.addEventListener('click', () => {
+          state.clicks.push(mode.id);
+          state.model = mode.id;
+          closeMenu();
+        });
+        menu.append(item);
+      }
+      overlay.append(menu);
+    }
+
+    modeBtn.addEventListener('click', () => {
+      state.clicks.push('modeBtn');
+      if (expanded) closeMenu(); else openMenu();
+    });
+    thinkBtn.addEventListener('click', () => {
+      state.clicks.push('deepthink');
+      state.thinking = !state.thinking;
+      render();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenu();
+    });
+    render();
+  </script>
+</body>
+</html>

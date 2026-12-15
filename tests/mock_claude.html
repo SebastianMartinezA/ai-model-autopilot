@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Claude Mock</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; }
+    [role="menuitemradio"], [role="menuitem"] { display: block; width: 320px; text-align: left; padding: 8px; cursor: pointer; }
+    .sublabel { display: block; font-size: 11px; color: #666; }
+    .label { display: block; }
+  </style>
+</head>
+<body>
+  <div id="composer">
+    <div contenteditable="true" role="textbox" style="border:1px solid #ccc;width:500px;min-height:40px"></div>
+    <button data-testid="model-selector-dropdown" aria-haspopup="menu" aria-expanded="false" type="button">Sonnet 4.6</button>
+  </div>
+  <div id="overlay-root"></div>
+  <script>
+    const CFG = /*CONFIG*/;
+    const MODELS = [
+      { id: 'sonnet', label: 'Sonnet 4.6', desc: 'Balanced everyday model' },
+      { id: 'opus', label: 'Opus 4.7', desc: 'Most intelligent model' },
+      { id: 'haiku', label: 'Haiku 4.5', desc: 'Fastest model' }
+    ];
+    const state = window.mockState = {
+      model: CFG.initialModel || 'sonnet',
+      thinking: CFG.initialThinking !== false ? true : false,
+      clicks: [],
+      menuOpens: 0
+    };
+    const picker = document.querySelector('[data-testid="model-selector-dropdown"]');
+    const overlay = document.getElementById('overlay-root');
+    let menu = null;
+    let expanded = false;
+
+    function make(tag, attrs = {}, text = '') {
+      const node = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function renderPicker() {
+      const m = MODELS.find((x) => x.id === state.model);
+      picker.textContent = m ? m.label : state.model;
+      picker.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    }
+
+    function closeMenu() {
+      expanded = false;
+      if (menu) { const node = menu; menu = null; node.remove(); }
+      renderPicker();
+    }
+
+    function openMenu() {
+      if (expanded) return;
+      expanded = true;
+      state.menuOpens += 1;
+      renderPicker();
+      menu = make('div', { role: 'menu' });
+      for (const model of MODELS) {
+        const locked = Boolean(CFG.lockModel === model.id);
+        const item = make('div', {
+          role: 'menuitemradio',
+          'aria-checked': String(state.model === model.id),
+          tabindex: '-1'
+        });
+        item.append(make('span', { class: 'label' }, model.label));
+        item.append(make('span', { class: 'sublabel' }, model.desc));
+        if (locked) {
+          const up = make('button', { type: 'button' }, 'Upgrade');
+          item.append(up);
+        }
+        item.addEventListener('click', () => {
+          if (locked) { state.clicks.push('locked:' + model.id); return; }
+          state.clicks.push('model:' + model.id);
+          closeMenu();
+          setTimeout(() => {
+            state.model = model.id;
+            renderPicker();
+          }, CFG.modelDelay || 50);
+        });
+        menu.append(item);
+      }
+      const toggle = make('div', {
+        role: 'menuitem',
+        'aria-checked': String(state.thinking),
+        tabindex: '-1'
+      }, 'Adaptive thinking');
+      toggle.addEventListener('click', () => {
+        state.clicks.push('thinking-toggle');
+        state.thinking = !state.thinking;
+        toggle.setAttribute('aria-checked', String(state.thinking));
+      });
+      menu.append(toggle);
+      overlay.append(menu);
+    }
+
+    picker.addEventListener('click', () => {
+      state.clicks.push('picker');
+      if (expanded) closeMenu(); else openMenu();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') closeMenu();
+    });
+    renderPicker();
+  </script>
+</body>
+</html>

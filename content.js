@@ -1401,7 +1401,9 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (!changes.sites && !changes.enabled && !changes.modelQuery && !changes.thinking) return;
+    const previous = JSON.stringify(settings);
     refreshSettings().then(() => {
+      if (JSON.stringify(settings) === previous) return;
       if (!settings.enabled) {
         runToken += 1;
         cancelledByUser = true;

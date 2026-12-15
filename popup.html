@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
   <header>
     <img src="icons/icon48.png" alt="" width="28" height="28">
     <h1>AI Model Autopilot</h1>
-    <label class="switch" title="Activar o desactivar este sitio">
+    <label class="switch" title="Enable or disable this site">
       <input id="enabled" type="checkbox">
       <span class="slider"></span>
     </label>
@@ -18,30 +18,30 @@
 
   <main>
     <label class="field">
-      <span>Sitio</span>
+      <span>Site</span>
       <select id="siteSelect"></select>
     </label>
 
     <p id="tabInfo" class="tab-info">...</p>
 
     <label class="field">
-      <span>Modelo (texto a buscar en el menú)</span>
+      <span>Model (text to match in the menu)</span>
       <input id="modelQuery" type="text" maxlength="60" autocomplete="off">
     </label>
 
     <label class="field" id="thinkingField">
-      <span>Nivel de pensamiento</span>
+      <span>Thinking level</span>
       <select id="thinking">
-        <option value="high">Alto (High)</option>
-        <option value="medium">Medio (Medium)</option>
-        <option value="low">Bajo (Low)</option>
-        <option value="off">No tocar</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+        <option value="off">Leave untouched</option>
       </select>
     </label>
 
-    <button id="applyNow" type="button">Aplicar ahora en esta pestaña</button>
+    <button id="applyNow" type="button">Apply now on this tab</button>
 
-    <p id="result" class="result">Sin datos todavía.</p>
+    <p id="result" class="result">No data yet.</p>
     <p id="hint" class="hint"></p>
   </main>
 

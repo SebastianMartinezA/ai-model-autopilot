@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "AI Model Autopilot",
-  "version": "2.0.1",
-  "description": "Al abrir Gemini, ChatGPT, Claude, DeepSeek o Z.ai selecciona automaticamente el modelo configurado (Gemini 4 Neon + pensamiento alto por defecto), si esta disponible.",
+  "version": "2.0.2",
+  "description": "Automatically selects your configured model when you open Gemini, ChatGPT, Claude, DeepSeek, or Z.ai (Gemini 4 Neon with high thinking by default), when available.",
   "permissions": ["storage"],
   "host_permissions": [
     "https://gemini.google.com/*",

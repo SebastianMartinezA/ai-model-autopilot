@@ -142,27 +142,27 @@ def main():
                 popup.goto(f"chrome-extension://{ext_id}/popup.html", wait_until="load")
                 popup.wait_for_selector("#enabled", state="attached")
                 popup.wait_for_timeout(300)
-                check("popup carga", popup.locator("h1").inner_text().strip() == "AI Model Autopilot")
-                check("popup sitio default Gemini",
+                check("popup loads", popup.locator("h1").inner_text().strip() == "AI Model Autopilot")
+                check("popup defaults to Gemini site",
                       popup.locator("#siteSelect").input_value() == "gemini")
-                check("popup defaults gemini",
+                check("popup Gemini defaults",
                       popup.locator("#enabled").is_checked()
                       and popup.locator("#modelQuery").input_value() == "neon"
                       and popup.locator("#thinking").input_value() == "high")
                 stored = popup.evaluate("() => chrome.storage.local.get({ sites: null })")
-                check("storage migra a formato sites",
+                check("storage migrates to sites format",
                       bool(stored.get("sites") and stored["sites"].get("gemini", {}).get("modelQuery") == "neon"),
                       str(stored))
 
                 # --- Popup: selector de sitio ---
                 popup.select_option("#siteSelect", "chatgpt")
                 popup.wait_for_timeout(150)
-                check("popup chatgpt oculta pensamiento y usa pro",
+                check("popup ChatGPT hides thinking and uses pro",
                       popup.locator("#modelQuery").input_value() == "pro"
                       and not popup.locator("#thinkingField").is_visible())
                 popup.select_option("#siteSelect", "claude")
                 popup.wait_for_timeout(150)
-                check("popup claude usa opus + pensamiento",
+                check("popup Claude uses opus + thinking",
                       popup.locator("#modelQuery").input_value() == "opus"
                       and popup.locator("#thinkingField").is_visible()
                       and popup.locator("#thinking").input_value() == "high")
@@ -176,11 +176,11 @@ def main():
                                          "https://gemini.google.com/**", MOCK_GEMINI, {"nested": True})
                 wait_for_model(page, "4 neon", "high")
                 st = state(page)
-                check("gemini nested aplica Neon High", st["model"] == "4 neon" and st["level"] == "high", str(st))
-                check("gemini nested cierra menu", page.locator('[role="menu"]').count() == 0)
+                check("gemini nested applies Neon High", st["model"] == "4 neon" and st["level"] == "high", str(st))
+                check("gemini nested closes menu", page.locator('[role="menu"]').count() == 0)
                 res = wait_for_result(popup, "gemini", lambda r: bool(r.get("ok")))
                 check("gemini nested status ok", bool(res and res.get("ok")), str(res))
-                check("gemini nested sin errores JS", not errors, str(errors))
+                check("gemini nested no JS errors", not errors, str(errors))
                 page.close()
 
                 # --- 2. Gemini inline + Spanish labels ---
@@ -192,10 +192,10 @@ def main():
                 )
                 wait_for_model(page, "4 neon", "high")
                 st = state(page)
-                check("gemini inline es Neon High", st["model"] == "4 neon" and st["level"] == "high", str(st))
+                check("gemini inline is Neon High", st["model"] == "4 neon" and st["level"] == "high", str(st))
                 badge = page.locator(".picker-secondary-text").inner_text().strip()
-                check("gemini inline es badge Alto", badge == "Alto", badge)
-                check("gemini inline sin errores JS", not errors, str(errors))
+                check("gemini inline shows Alto badge", badge == "Alto", badge)
+                check("gemini inline no JS errors", not errors, str(errors))
                 page.close()
 
                 # --- 3. Gemini etiquetas desconocidas (japones, por posicion) ---
@@ -206,9 +206,9 @@ def main():
                 )
                 wait_for_model(page, "4 neon", "high")
                 st = state(page)
-                check("gemini jp por posicion Neon High",
+                check("gemini JP positional Neon High",
                       st["model"] == "4 neon" and st["level"] == "high", str(st))
-                check("gemini jp sin errores JS", not errors, str(errors))
+                check("gemini JP no JS errors", not errors, str(errors))
                 page.close()
 
                 # --- 4. Gemini: descripcion de otro modelo menciona Neon ---
@@ -224,8 +224,32 @@ def main():
                 )
                 wait_for_model(page, "4 neon", "high")
                 st = state(page)
-                check("gemini no confunde descripcion con modelo",
+                check("gemini does not confuse description with model",
                       st["model"] == "4 neon" and "4 carbon" not in st["clicks"], str(st))
+                page.close()
+
+                # --- 4b. Gemini: menu real con titulo descriptivo + codigo "4 Neon" ---
+                clear_result(popup, "gemini")
+                page, errors = open_mock(
+                    context, "https://gemini.google.com/app", "https://gemini.google.com/**", MOCK_GEMINI,
+                    {"nested": True, "levelLabels": ["Bajo", "Medio", "Alto"],
+                     "models": [
+                         {"id": "auto", "label": "Automático",
+                          "description": "Se adapta a tus necesidades"},
+                         {"id": "4 hydrogen", "label": "Ayuda en tu día a día",
+                          "code": "4 Hydrogen", "pickerLabel": "Hydrogen"},
+                         {"id": "4 neon", "label": "Análisis más detallado",
+                          "code": "4 Neon", "pickerLabel": "Neon"},
+                         {"id": "4 argon", "label": "Razonamiento avanzado",
+                          "code": "4 Argon", "pickerLabel": "Argon"},
+                     ]},
+                )
+                wait_for_model(page, "4 neon", "high")
+                st = state(page)
+                check("gemini descriptive title + 4 Neon code",
+                      st["model"] == "4 neon" and st["level"] == "high" and "4 hydrogen" not in st["clicks"],
+                      str(st))
+                check("gemini real model no JS errors", not errors, str(errors))
                 page.close()
 
                 # --- 5. Gemini: faltan niveles (solo Low/Medium) ---
@@ -238,11 +262,11 @@ def main():
                 res = wait_for_result(popup, "gemini", lambda r: r.get("ok") is False and r.get("partial"))
                 page.wait_for_timeout(800)
                 st = state(page)
-                check("gemini sin High no elige Medium",
+                check("gemini without High does not pick Medium",
                       st["level"] != "medium" and "level:medium" not in st["clicks"], str(st))
-                check("gemini sin High reporta parcial fallido",
+                check("gemini without High reports partial failure",
                       bool(res and res.get("ok") is False and res.get("partial")), str(res))
-                check("gemini sin High cierra menu", page.locator('[role="menu"]').count() == 0)
+                check("gemini without High closes menu", page.locator('[role="menu"]').count() == 0)
                 page.close()
 
                 # --- 6. Gemini: Neon bloqueado solo por icono candado ---
@@ -258,9 +282,9 @@ def main():
                 res = wait_for_result(popup, "gemini", lambda r: r.get("ok") is False and r.get("unavailable"))
                 page.wait_for_timeout(500)
                 st = state(page)
-                check("gemini candado sin aria-disabled no clickea",
+                check("gemini lock without aria-disabled is not clicked",
                       st["model"] == "4 hydrogen" and "4 neon" not in st["clicks"], str(st))
-                check("gemini candado sin aria-disabled reporta no disponible",
+                check("gemini lock without aria-disabled reports unavailable",
                       bool(res and not res.get("ok") and res.get("unavailable")), str(res))
                 page.close()
 
@@ -275,7 +299,7 @@ def main():
                 set_sites(popup, gemini={"enabled": False})
                 page.wait_for_timeout(2600)
                 st = state(page)
-                check("gemini desactivar durante espera cancela",
+                check("gemini disabling during wait cancels",
                       st["pickerReady"] and st["menuOpens"] == 0 and st["model"] == "4 hydrogen", str(st))
                 page.close()
                 set_sites(popup)
@@ -290,7 +314,7 @@ def main():
                 page.mouse.click(5, 5)
                 page.wait_for_timeout(2600)
                 st = state(page)
-                check("gemini interaccion cancela espera",
+                check("gemini interaction cancels wait",
                       st["pickerReady"] and st["menuOpens"] == 0, str(st))
                 page.close()
 
@@ -304,7 +328,7 @@ def main():
                 page.locator("#editor").click()
                 wait_for_model(page, "4 neon", "high", timeout=8)
                 st = state(page)
-                check("gemini click en editor no cancela",
+                check("gemini editor click does not cancel",
                       st["model"] == "4 neon" and st["level"] == "high", str(st))
                 page.close()
 
@@ -318,9 +342,9 @@ def main():
                 wait_for_model(page, "4 hydrogen", "low", timeout=4)
                 wait_for_model(page, "4 neon", "high", timeout=8)
                 st = state(page)
-                check("gemini reset tardio se recupera",
+                check("gemini late reset recovers",
                       st["model"] == "4 neon" and st["level"] == "high", str(st))
-                check("gemini reset tardio sin errores JS", not errors, str(errors))
+                check("gemini late reset no JS errors", not errors, str(errors))
                 page.close()
 
                 # --- 11. Toggle off en popup + apply manual ---
@@ -330,14 +354,14 @@ def main():
                 popup.locator(".switch").click()
                 popup.wait_for_timeout(200)
                 stored = popup.evaluate("() => chrome.storage.local.get({ sites: null })")
-                check("toggle popup guarda gemini enabled=false",
+                check("popup toggle saves gemini enabled=false",
                       stored["sites"]["gemini"]["enabled"] is False, str(stored))
                 clear_result(popup, "gemini")
                 page, errors = open_mock(context, "https://gemini.google.com/app",
                                          "https://gemini.google.com/**", MOCK_GEMINI, {"nested": True})
                 time.sleep(2)
                 st = state(page)
-                check("desactivada no toca nada",
+                check("disabled touches nothing",
                       st["model"] == "4 hydrogen" and st["menuOpens"] == 0, str(st))
                 manual = popup.evaluate("""() => new Promise((resolve) => {
                     chrome.tabs.query({ url: 'https://gemini.google.com/*' }, (tabs) => {
@@ -345,7 +369,7 @@ def main():
                         chrome.tabs.sendMessage(tabs[tabs.length - 1].id, { type: 'AI_APPLY_NOW' }, resolve);
                     });
                 })""")
-                check("manual apply responde ok", bool(manual and manual.get("ok")), str(manual))
+                check("manual apply responds ok", bool(manual and manual.get("ok")), str(manual))
                 wait_for_model(page, "4 neon", "high")
                 page.close()
 
@@ -360,7 +384,7 @@ def main():
                 popup.wait_for_timeout(200)
                 stored = popup.evaluate("() => chrome.storage.local.get({ sites: null })")
                 g = stored["sites"]["gemini"]
-                check("popup guarda argon/medium",
+                check("popup saves argon/medium",
                       g["enabled"] is True and g["modelQuery"] == "argon" and g["thinking"] == "medium",
                       str(g))
                 clear_result(popup, "gemini")
@@ -370,7 +394,7 @@ def main():
                 )
                 wait_for_model(page, "4 argon", "medium")
                 st = state(page)
-                check("settings nuevas aplican Argon Medium",
+                check("new settings apply Argon Medium",
                       st["model"] == "4 argon" and st["level"] == "medium", str(st))
                 page.close()
 
@@ -384,10 +408,10 @@ def main():
                 wait_state(page, "() => window.mockState.model === 'opus' && window.mockState.thinking === true")
                 st = state(page)
                 res = wait_for_result(popup, "claude", lambda r: bool(r.get("ok")))
-                check("claude aplica opus + adaptive thinking",
+                check("claude applies opus + adaptive thinking",
                       "thinking-toggle" in st["clicks"] and res and res.get("ok"), str(res))
-                check("claude cierra menu", page.locator('[role="menu"]').count() == 0)
-                check("claude sin errores JS", not errors, str(errors))
+                check("claude closes menu", page.locator('[role="menu"]').count() == 0)
+                check("claude no JS errors", not errors, str(errors))
                 page.close()
 
                 clear_result(popup, "claude")
@@ -398,10 +422,10 @@ def main():
                 res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and r.get("unavailable"))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("claude opus bloqueado no clickea",
+                check("claude locked opus not clicked",
                       st["model"] == "sonnet" and "locked:opus" not in st["clicks"]
                       and "model:opus" not in st["clicks"], str(st))
-                check("claude opus bloqueado reporta no disponible",
+                check("claude locked opus reports unavailable",
                       bool(res and not res.get("ok") and res.get("unavailable")), str(res))
                 page.close()
 
@@ -410,10 +434,10 @@ def main():
                     context, "https://claude.ai/new", "https://claude.ai/**", MOCK_CLAUDE,
                     {"initialModel": "sonnet", "initialThinking": False, "refuseModel": "opus"},
                 )
-                res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and "no confirmó" in str(r.get("message")))
+                res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and "did not confirm" in str(r.get("message")))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("claude modelo que no cambia no reporta ok",
+                check("claude unchanged model does not report ok",
                       bool(res and not res.get("ok")) and st["model"] == "sonnet", str(res))
                 page.close()
 
@@ -425,7 +449,7 @@ def main():
                 res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and r.get("partial"))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("claude thinking que no cambia no reporta ok",
+                check("claude unchanged thinking does not report ok",
                       bool(res and not res.get("ok")) and st["thinking"] is False, str(res))
                 page.close()
 
@@ -437,9 +461,9 @@ def main():
                 )
                 wait_state(page, "() => window.mockState.model === 'pro'")
                 res = wait_for_result(popup, "chatgpt", lambda r: bool(r.get("ok")))
-                check("chatgpt aplica pro", res and res.get("ok"), str(res))
-                check("chatgpt cierra menu", page.locator('[role="menu"]').count() == 0)
-                check("chatgpt sin errores JS", not errors, str(errors))
+                check("chatgpt applies pro", res and res.get("ok"), str(res))
+                check("chatgpt closes menu", page.locator('[role="menu"]').count() == 0)
+                check("chatgpt no JS errors", not errors, str(errors))
                 page.close()
 
                 clear_result(popup, "chatgpt")
@@ -450,9 +474,9 @@ def main():
                 res = wait_for_result(popup, "chatgpt", lambda r: r.get("ok") is False and r.get("unavailable"))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("chatgpt pro bloqueado no clickea",
+                check("chatgpt locked pro not clicked",
                       st["model"] == "balanced" and "pro" not in st["clicks"], str(st))
-                check("chatgpt pro bloqueado reporta no disponible",
+                check("chatgpt locked pro reports unavailable",
                       bool(res and not res.get("ok") and res.get("unavailable")), str(res))
                 page.close()
 
@@ -464,9 +488,9 @@ def main():
                 )
                 wait_state(page, "() => window.mockState.model === 'glm-5.4'")
                 res = wait_for_result(popup, "zai", lambda r: bool(r.get("ok")))
-                check("zai aplica GLM-5.4", res and res.get("ok"), str(res))
-                check("zai cierra menu", page.locator('[role="menu"]').count() == 0)
-                check("zai sin errores JS", not errors, str(errors))
+                check("zai applies GLM-5.4", res and res.get("ok"), str(res))
+                check("zai closes menu", page.locator('[role="menu"]').count() == 0)
+                check("zai no JS errors", not errors, str(errors))
                 page.close()
 
                 clear_result(popup, "zai")
@@ -477,9 +501,9 @@ def main():
                 res = wait_for_result(popup, "zai", lambda r: r.get("ok") is False and r.get("unavailable"))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("zai bloqueado no clickea",
+                check("zai locked not clicked",
                       st["model"] == "x-preview-l" and "glm-5.4" not in st["clicks"], str(st))
-                check("zai bloqueado reporta no disponible",
+                check("zai locked reports unavailable",
                       bool(res and not res.get("ok") and res.get("unavailable")), str(res))
                 page.close()
 
@@ -492,10 +516,10 @@ def main():
                 wait_state(page, "() => window.mockState.model === 'expert' && window.mockState.thinking === true")
                 res = wait_for_result(popup, "deepseek", lambda r: bool(r.get("ok")))
                 st = state(page)
-                check("deepseek aplica expert + DeepThink",
+                check("deepseek applies expert + DeepThink",
                       st["thinking"] is True and res and res.get("ok"), str(res))
-                check("deepseek cierra menu", page.locator('[role="menu"]').count() == 0)
-                check("deepseek sin errores JS", not errors, str(errors))
+                check("deepseek closes menu", page.locator('[role="menu"]').count() == 0)
+                check("deepseek no JS errors", not errors, str(errors))
                 page.close()
 
                 clear_result(popup, "deepseek")
@@ -506,7 +530,7 @@ def main():
                 res = wait_for_result(popup, "deepseek", lambda r: r.get("ok") is False and r.get("unavailable"))
                 page.wait_for_timeout(400)
                 st = state(page)
-                check("deepseek sin Expert no elige Vision por posicion",
+                check("deepseek without Expert does not pick Vision by position",
                       st["model"] == "instant" and "vision" not in st["clicks"]
                       and bool(res and res.get("unavailable")), str(res))
                 page.close()
@@ -520,7 +544,7 @@ def main():
                 res = wait_for_result(popup, "deepseek", lambda r: bool(r.get("ok")))
                 page.wait_for_timeout(300)
                 st = state(page)
-                check("deepseek sin DeepThink no clickea Search",
+                check("deepseek without DeepThink does not click Search",
                       "search" not in st["clicks"] and bool(res and res.get("noLevels")), str(res))
                 page.close()
 

@@ -4,73 +4,73 @@
 
 # AI Model Autopilot
 
-Extensión de Chrome (Manifest V3) que, al abrir un chat de IA, elige automáticamente tu modelo (y el nivel de razonamiento cuando existe) si está disponible. Nació para Gemini 4 Neon con pensamiento alto y cubre en la misma extensión: **Gemini, ChatGPT, Claude, DeepSeek y Z.ai**.
+Chrome extension (Manifest V3) that automatically selects your preferred model (and reasoning level, when available) whenever you open an AI chat. Built for Gemini 4 Neon with high thinking, it supports five sites in one extension: **Gemini, ChatGPT, Claude, DeepSeek, and Z.ai**.
 
-## Qué hace
+## What it does
 
-- **Gemini** (`gemini.google.com`): selecciona `neon` (coincide con "Gemini 4 Neon") y nivel de pensamiento **Alto**.
-- **ChatGPT** (`chatgpt.com`): elige la opción **`pro`** del selector unificado de inteligencia.
-- **Claude** (`claude.ai`): elige **`opus`** y activa **Adaptive thinking**.
-- **DeepSeek** (`chat.deepseek.com`): elige modo **`expert`** y activa **DeepThink**.
-- **Z.ai** (`chat.z.ai`): elige **`GLM-5.4`** (verificado contra el sitio público; las opciones trabadas se detectan y se saltean).
+- **Gemini** (`gemini.google.com`): selects `neon` (matches "Gemini 4 Neon" / the "4 Neon" model code) with **High** thinking level.
+- **ChatGPT** (`chatgpt.com`): selects the **`pro`** option from the unified intelligence picker.
+- **Claude** (`claude.ai`): selects **`opus`** and enables **Adaptive thinking**.
+- **DeepSeek** (`chat.deepseek.com`): selects **`expert`** mode and enables **DeepThink**.
+- **Z.ai** (`chat.z.ai`): selects **`GLM-5.4`** (verified against the public site; locked options are detected and skipped).
 
-Reglas comunes:
+Common rules:
 
-- Si el modelo pedido no aparece en el menú o está bloqueado / no disponible para tu cuenta, **no se cambia nada** y el popup te dice por qué.
-- Si ya estaba aplicado, no se toca (no abre el menú).
-- Si interactuás con la página mientras espera o aplica, se cancela para no pisarte.
-- En Gemini mantiene un watchdog corto: si la web resetea el modelo justo después de abrir, lo vuelve a aplicar.
+- If the requested model is missing from the menu or locked / unavailable on your account, **nothing changes** and the popup explains why.
+- If it is already applied, nothing is touched (the menu is not opened).
+- If you interact with the page while it waits or applies, the run is cancelled so it does not fight your input.
+- On Gemini it keeps a short watchdog: if the page resets the model right after opening, it applies it again.
 
-## Instalación
+## Installation
 
-1. Descargá y descomprimí el ZIP en una carpeta fija (no la borres después).
-2. Abrí `chrome://extensions` y activá **Modo de desarrollador**.
-3. Tocá **Cargar descomprimida** y elegí la carpeta que contiene `manifest.json`.
-4. Recargá las pestañas de los sitios ya abiertos.
+1. Download and unzip the ZIP into a permanent folder (do not delete it afterward).
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Click **Load unpacked** and select the folder containing `manifest.json`.
+4. Reload any already-open tabs for the supported sites.
 
-## Uso
+## Usage
 
-El popup (icono de la extensión) trae:
+The popup (extension icon) provides:
 
-- Selector de **sitio** (detecta el sitio de la pestaña activa al abrir).
-- **Activar/desactivar** por sitio.
-- **Modelo**: texto a buscar en el menú (por defecto los de arriba).
-- **Nivel de pensamiento** (Gemini, Claude, DeepSeek): Alto / Medio / Bajo / No tocar.
-- **Aplicar ahora** en la pestaña activa.
-- Estado del último intento en ese sitio.
+- **Site** selector (detects the active tab's site when opened).
+- **Enable/disable** toggle per site.
+- **Model**: text to match in the menu (defaults above).
+- **Thinking level** (Gemini, Claude, DeepSeek): High / Medium / Low / Leave untouched.
+- **Apply now** on the active tab.
+- Status of the last attempt for that site.
 
-Las preferencias se guardan en `chrome.storage.local` y, al abrir un sitio, el content script decide qué hacer sin pedir permisos extra.
+Preferences are stored in `chrome.storage.local`; when a supported site opens, the content script decides what to do without requesting extra permissions.
 
-## Detalles de robustez
+## Robustness details
 
-- **Sin falsos positivos por descripciones**: el modelo se busca solo sobre candidatos con forma de nombre de modelo (no sobre una descripción larga que mencione "Neon").
-- **Sin cambios silenciosos de nivel**: si falta Alto en Gemini, no elige Medio; informa aplicación parcial/fallida.
-- **Bloqueos**: detecta `disabled`, `aria-disabled`, candados por icono/`data-mat-icon-name`, botones "Upgrade" y sufijos `upsell_`.
-- **Confirmación real**: cada flujo verifica en el DOM/picker que el modelo quedó seleccionado antes de reportar ok; si el menú se cierra sin cambiar el valor, reabre y revisa el estado real.
-- **DeepSeek estricto**: sin DeepThink visible no toca otro toggle (Search); sin la opción pedida no cae a un índice por posición salvo que el menú tenga exactamente las tres opciones con etiquetas desconocidas.
-- **Cancelación**: desactivar la extensión o usar la página durante la espera/aplicación incrementa un token de ejecución y cancela el flujo en curso.
+- **No false positives from descriptions**: model matching only considers model-name-like candidates (not a long description that merely mentions "Neon"). Real Gemini menu items with a descriptive title and a secondary model code such as "4 Neon" are supported.
+- **No silent level changes**: if High is missing on Gemini, it does not fall back to Medium; it reports a partial/failed application.
+- **Locked options**: detects `disabled`, `aria-disabled`, icon/`data-mat-icon-name` locks, "Upgrade" buttons, and `upsell_` suffixes.
+- **Real confirmation**: every flow verifies in the DOM/picker that the model was actually selected before reporting ok; if the menu closes without changing the value, it reopens and checks the real state.
+- **Strict DeepSeek**: without visible DeepThink it does not touch another toggle (Search); without the requested option it does not fall back to a positional index unless the menu has exactly three options with unknown labels.
+- **Cancellation**: disabling the extension or using the page during the wait/apply increments a run token and cancels the in-flight flow.
 
-## Estructura
+## Structure
 
 ```
-manifest.json        Permisos y content script para los 5 hosts
-content.js           Detección de sitio + un flujo por proveedor + watchdog Gemini
-popup.html/js/css    Configuración multi-sitio y estado
-icons/               Iconos 16/48/128
-assets/banner.png    Banner del README (generado con Codex image_gen)
-tests/               Mocks de DOM y verificador Playwright end-to-end
+manifest.json        Permissions and content script for the 5 hosts
+content.js           Site detection + one flow per provider + Gemini watchdog
+popup.html/js/css    Multi-site configuration and status
+icons/               16/48/128 icons
+assets/banner.png    README banner (generated with Codex image_gen)
+tests/               DOM mocks and end-to-end Playwright verifier
 ```
 
-## Pruebas
+## Tests
 
 ```bash
 python3 tests/verify_extension.py
 ```
 
-Carga la extensión real en Chromium vía Playwright y corre **53 checks** contra mocks de los cinco sitios: flujos nested/inline, etiquetas en español y japonés, descripciones que mencionan otro modelo, niveles faltantes, bloqueos por candado sin `aria-disabled`, cancelación por desactivación/interacción, recovery tras reset tardío, `Aplicar ahora` manual, guardado desde popup, bloqueos por sitio, confirmaciones falsas en Claude y DeepSeek sin sustituto posicional.
+Loads the real extension in Chromium via Playwright and runs **55 checks** against mocks for all five sites: nested/inline flows, localized Spanish/Japanese menu labels, real Gemini descriptive-title + "4 Neon" code markup, descriptions that mention another model, missing levels, locks without `aria-disabled`, cancellation on disable/interaction, recovery after a late reset, manual **Apply now**, saving from the popup, per-site locks, false confirmations on Claude, and DeepSeek without positional fallback.
 
-## Limitaciones conocidas
+## Known limitations
 
-- Los selectores dependen del DOM de cada proveedor y pueden cambiar cuando actualicen la UI; por eso todo fallo de detección es no-op y queda visible en el popup.
-- Los selectores de Claude y ChatGPT están basados en los adaptadores web de OpenCLI (diciembre 2026) y probados con mocks fieles; el de Z.ai se verificó contra `chat.z.ai` público.
-- No aplica a chats de IA fuera de los cinco sitios listados.
+- Selectors depend on each provider's DOM and may change when they update their UI; therefore every detection failure is a no-op and remains visible in the popup.
+- Claude and ChatGPT selectors are based on OpenCLI web adapters (December 2026) and tested against faithful mocks; Z.ai was verified against the public `chat.z.ai`.
+- Does not apply to AI chats outside the five supported sites.

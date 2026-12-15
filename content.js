@@ -132,7 +132,7 @@
         const value = fn();
         if (value) return value;
       } catch {
-        // El DOM se re-renderiza mientras tanto; seguimos intentando.
+        // The DOM re-renders in the meantime; keep retrying.
       }
       if (Date.now() >= deadline) return null;
       await sleep(intervalMs);
@@ -171,15 +171,37 @@
     return true;
   }
 
-  // Solo nombres plausibles de modelo: evita falsos positivos por descripciones
-  // largas que mencionan el modelo pedido (ej. "Recommended if Neon is unavailable").
+  // A secondary line that is a real model code ("4 Neon", "Gemini 3 Pro"), not
+  // prose like "Try Neon instead" or "Recommended if Neon is unavailable".
+  function looksLikeModelCode(text) {
+    const t = normalize(text);
+    if (!looksLikeModelName(t)) return false;
+    if (/^\d+(?:\.\d+)*\s+\p{L}/u.test(t)) return true;
+    if (/^(?:gemini|gemma|gpt|chatgpt|claude|opus|sonnet|haiku|glm|deepseek)\b/i.test(t) && /\d/.test(t)) {
+      return true;
+    }
+    return false;
+  }
+
+  function getItemCodeCandidates(item) {
+    const labels = [];
+    for (const sel of ['.sublabel', '.mdc-list-item__secondary-text']) {
+      item.querySelectorAll(sel).forEach((node) => {
+        const text = normalize(node.textContent);
+        if (looksLikeModelCode(text)) labels.push(text);
+      });
+    }
+    return [...new Set(labels)];
+  }
+
+  // Model names come from the primary label plus verified model-code secondary
+  // lines. Free-form descriptions are ignored to avoid false positives.
   function getItemNameCandidates(item) {
     const labels = [];
-    // Solo etiqueta primaria: texto secundario/descripciones pueden mencionar
-    // otro modelo ("Try Neon instead") y generar falsos positivos.
     for (const sel of ['.label', '.mdc-list-item__primary-text']) {
       item.querySelectorAll(sel).forEach((node) => labels.push(normalize(node.textContent)));
     }
+    labels.push(...getItemCodeCandidates(item));
     const aria = normalize(item.getAttribute('aria-label'));
     if (aria) labels.push(aria);
     const inner = String(item.innerText || item.textContent || '');
@@ -316,20 +338,20 @@
     try {
       await chrome.storage.local.set({ [STATUS_KEY]: payload });
     } catch {
-      // Storage puede fallar si la extensión se recargó.
+      // Storage can fail if the extension was reloaded.
     }
     return payload;
   }
 
   async function cancelledResult(token) {
     if (token === runToken) {
-      return report(false, 'Cancelado por interacción del usuario', { cancelled: true }, token);
+      return report(false, 'Cancelled by user interaction', { cancelled: true }, token);
     }
-    return { ok: false, cancelled: true, message: 'Cancelado', at: Date.now(), url: location.href };
+    return { ok: false, cancelled: true, message: 'Cancelled', at: Date.now(), url: location.href };
   }
 
   // ---------------------------------------------------------------------------
-  // Gemini: menu con modelos + submenu/opciones de nivel de pensamiento
+  // Gemini: model menu + thinking-level submenu/options
   // ---------------------------------------------------------------------------
 
   function looksLikeModelPicker(button) {
@@ -364,6 +386,7 @@
     if (getSiteModeId(item)) return true;
     if (item.matches?.(SUBMENU_TRIGGER_SELECTOR)) return false;
     if (matchesModelItem(item, gemTarget.modelQuery)) return true;
+    if (getItemCodeCandidates(item).length) return true;
     const primary = normalize(item.querySelector('.label, .mdc-list-item__primary-text')?.textContent);
     if (primary && MODEL_LIKE.test(primary)) return true;
     return false;
@@ -497,7 +520,7 @@
       const index = byWord.get(level);
       return { item: options[index], index, label: labels[index] };
     }
-    // Solo mapeamos por posición cuando hay exactamente 3 opciones y ninguna etiqueta
+    // Only map by position when there are exactly 3 options and no recognizable labels
     // usa vocabulario conocido (ej. interfaz en otro idioma).
     if (options.length === 3 && byWord.size === 0) {
       const index = LEVEL_ORDER.indexOf(level);
@@ -532,20 +555,20 @@
   async function applyGeminiThinking(targetSettings, isCancelled) {
     let sawSelected = false;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
       const picker = findGeminiPicker();
-      if (!picker) return { ok: false, message: 'No encontré el selector de modelo' };
+      if (!picker) return { ok: false, message: 'Model selector not found' };
       const menu = await openGeminiMenu(picker, isCancelled);
-      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
-      if (!menu) return { ok: false, message: 'No se abrió el menú de modelos' };
+      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
+      if (!menu) return { ok: false, message: 'Model menu did not open' };
       const items = await waitFor(() => {
         const list = getGeminiMenuItems(findGeminiMenu(findGeminiPicker() || picker) || menu);
         return list.some(isGeminiModelItem) ? list : null;
       }, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
-      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
       if (!items) {
         await closeGeminiMenu();
-        return { ok: false, message: 'No pude leer el menú de pensamiento' };
+        return { ok: false, message: 'Could not read the thinking menu' };
       }
 
       let container = menu;
@@ -555,11 +578,11 @@
         /thinking|pensamiento|razonamiento|reasoning|effort|esfuerzo/i.test(getItemText(item))
       ) || (triggers.length === 1 ? triggers[0] : null);
       if (trigger) {
-        if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+        if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
         hoverElement(trigger);
         clickElement(trigger);
         const submenu = await waitFor(() => findThinkingSubmenu(trigger, menu), STEP_TIMEOUT_MS, POLL_MS, isCancelled);
-        if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+        if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
         if (submenu) {
           container = submenu;
           options = getGeminiMenuItems(submenu).filter((item) =>
@@ -584,7 +607,7 @@
           if (isItemLocked(legacy)) {
             await closeGeminiMenu();
             return { ok: false, thinkingUnavailable: true,
-              message: 'El pensamiento extendido no está disponible en tu cuenta' };
+              message: 'Extended thinking is not available for your account' };
           }
           const want = targetSettings.thinking !== 'low';
           if (getSelectedState(legacy) !== want) {
@@ -592,20 +615,20 @@
             const clicked = await waitFor(
               () => getSelectedState(legacy) === want || !isVisible(legacy),
               STEP_TIMEOUT_MS, POLL_MS, isCancelled);
-            if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+            if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
             let confirmed = Boolean(clicked && getSelectedState(legacy) === want);
             if (!confirmed) {
-              // Si el menú se cerró, reabrirlo y verificar el estado real.
+              // If the menu closed, reopen it and verify the real state.
               const currentPicker = findGeminiPicker();
               if (currentPicker) {
                 const reopened = await openGeminiMenu(currentPicker, isCancelled);
-                if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+                if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
                 if (reopened) {
                   const list = await waitFor(() => {
                     const l = getGeminiMenuItems(findGeminiMenu(findGeminiPicker() || currentPicker) || reopened);
                     return l.some(isGeminiModelItem) ? l : null;
                   }, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
-                  if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+                  if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
                   const legacyNow = (list || []).find((item) =>
                     !isGeminiModelItem(item) && !isSubmenuTrigger(item) &&
                     /extended|thinking|extendido|pensamiento/i.test(getItemText(item))
@@ -616,15 +639,15 @@
             }
             if (!confirmed) {
               await closeGeminiMenu();
-              return { ok: false, message: 'Gemini no confirmó el nivel de pensamiento' };
+              return { ok: false, message: 'Gemini did not confirm the thinking level' };
             }
           }
           await closeGeminiMenu();
-          if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
-          return { ok: true, message: 'Nivel de pensamiento aplicado' };
+          if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
+          return { ok: true, message: 'Thinking level applied' };
         }
         await closeGeminiMenu();
-        return { ok: false, noLevels: true, message: 'El modelo no ofrece niveles de pensamiento' };
+        return { ok: false, noLevels: true, message: 'This model does not offer thinking levels' };
       }
 
       const choice = pickThinkingOption(options, targetSettings.thinking);
@@ -632,19 +655,19 @@
         await closeGeminiMenu();
         return {
           ok: false, thinkingUnavailable: true,
-          message: `El nivel de pensamiento "${targetSettings.thinking}" no está disponible para este modelo`
+          message: `Thinking level "${targetSettings.thinking}" is not available for this model`
         };
       }
       if (isItemLocked(choice.item)) {
         await closeGeminiMenu();
         return {
           ok: false, thinkingUnavailable: true,
-          message: `El nivel ${targetSettings.thinking} no está disponible en tu cuenta`
+          message: `Level ${targetSettings.thinking} is not available for your account`
         };
       }
       if (getSelectedState(choice.item)) {
         await closeGeminiMenu();
-        return { ok: true, message: 'Nivel de pensamiento aplicado' };
+        return { ok: true, message: 'Thinking level applied' };
       }
 
       clickElement(choice.item);
@@ -666,14 +689,14 @@
         return false;
       }, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
 
-      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelado' };
+      if (isCancelled()) return { ok: false, cancelled: true, message: 'Cancelled' };
       if (confirmed) {
         await closeGeminiMenu();
-        return { ok: true, message: 'Nivel de pensamiento aplicado' };
+        return { ok: true, message: 'Thinking level applied' };
       }
       await closeGeminiMenu();
     }
-    return { ok: false, message: 'Gemini no confirmó el nivel de pensamiento' };
+    return { ok: false, message: 'Gemini did not confirm the thinking level' };
   }
 
   async function performGeminiSwitch(targetSettings, token) {
@@ -685,7 +708,7 @@
       await closeGeminiMenu();
       return cancelledResult(token);
     }
-    if (!menu) return report(false, 'No se abrió el menú de modelos', {}, token);
+    if (!menu) return report(false, 'Model menu did not open', {}, token);
     const items = await waitFor(() => {
       const list = getGeminiMenuItems(findGeminiMenu(findGeminiPicker() || picker) || menu);
       return list.some(isGeminiModelItem) ? list : null;
@@ -696,18 +719,18 @@
     }
     if (!items) {
       await closeGeminiMenu();
-      return report(false, 'El menú de modelos no cargó', {}, token);
+      return report(false, 'Model menu did not load', {}, token);
     }
 
     const matches = items.filter((item) => matchesModelItem(item, targetSettings.modelQuery));
     if (!matches.length) {
       await closeGeminiMenu();
-      return report(false, `No encontré "${targetSettings.modelQuery}" en tu menú de modelos`, { unavailable: true }, token);
+      return report(false, `Could not find "${targetSettings.modelQuery}" in your model menu`, { unavailable: true }, token);
     }
     const available = matches.filter((item) => !isItemLocked(item));
     if (!available.length) {
       await closeGeminiMenu();
-      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" no está disponible en tu cuenta`,
+      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" is not available for your account`,
         { unavailable: true }, token);
     }
 
@@ -729,7 +752,7 @@
       }
       if (!confirmed) {
         await closeGeminiMenu();
-        return report(false, 'Gemini no confirmó el cambio de modelo', {}, token);
+        return report(false, 'Gemini did not confirm the model change', {}, token);
       }
       await sleep(250);
     }
@@ -737,7 +760,7 @@
 
     const modelName = getItemLabelText(target).slice(0, 60);
     if (targetSettings.thinking === 'off') {
-      return report(true, `Modelo aplicado: ${modelName}`, { already: alreadySelected }, token);
+      return report(true, `Model applied: ${modelName}`, { already: alreadySelected }, token);
     }
     const thinking = await applyGeminiThinking(targetSettings, isCancelled);
     if (isCancelled() || thinking.cancelled) {
@@ -745,10 +768,10 @@
       return cancelledResult(token);
     }
     if (thinking.ok) {
-      return report(true, `Aplicado: ${targetSettings.modelQuery} · pensamiento ${targetSettings.thinking}`, {}, token);
+      return report(true, `Applied: ${targetSettings.modelQuery} · thinking ${targetSettings.thinking}`, {}, token);
     }
     if (thinking.noLevels) {
-      return report(true, `Modelo aplicado: ${targetSettings.modelQuery} (sin niveles de pensamiento)`,
+      return report(true, `Model applied: ${targetSettings.modelQuery} (no thinking levels)`,
         { noLevels: true }, token);
     }
     if (thinking.thinkingUnavailable) {
@@ -758,7 +781,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Claude: dropdown con menuitemradio de modelos + toggle "Adaptive thinking"
+  // Claude: model menuitemradio dropdown + "Adaptive thinking" toggle
   // ---------------------------------------------------------------------------
 
   function findClaudePicker() {
@@ -790,13 +813,13 @@
 
   async function runClaudeFlow(s, token, isCancelled) {
     const picker = await waitFor(findClaudePicker, READY_TIMEOUT_MS, 300, isCancelled);
-    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelado' };
+    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelled' };
     if (cancelledByUser) return cancelledResult(token);
     if (!picker) {
-      return report(false, 'No encontré el selector de modelo de Claude', { unavailable: true }, token);
+      return report(false, 'Claude model selector not found', { unavailable: true }, token);
     }
     if (s.thinking === 'off' && matchesQuery(getPickerModelText(picker), s.modelQuery)) {
-      return report(true, `Ya estaba en ${s.modelQuery}`, { already: true }, token);
+      return report(true, `Already on ${s.modelQuery}`, { already: true }, token);
     }
     let items = getClaudeMenuItems();
     if (!items.some((it) => it.getAttribute('role') === 'menuitemradio')) {
@@ -812,18 +835,18 @@
     }
     if (!items) {
       await closeOverlay();
-      return report(false, 'No se abrió el menú de modelos de Claude', {}, token);
+      return report(false, 'Claude model menu did not open', {}, token);
     }
     const modelItems = items.filter((it) => it.getAttribute('role') === 'menuitemradio');
     const matches = modelItems.filter((it) => matchesModelItem(it, s.modelQuery));
     if (!matches.length) {
       await closeOverlay();
-      return report(false, `No encontré "${s.modelQuery}" en Claude`, { unavailable: true }, token);
+      return report(false, `Could not find "${s.modelQuery}" in Claude`, { unavailable: true }, token);
     }
     const target = matches.find((it) => !isItemLocked(it));
     if (!target) {
       await closeOverlay();
-      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" no está disponible en tu cuenta`,
+      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" is not available for your account`,
         { unavailable: true }, token);
     }
     const targetName = getItemLabelText(target).slice(0, 60);
@@ -846,12 +869,12 @@
       }
       if (!confirmed) {
         await closeOverlay();
-        return report(false, 'Claude no confirmó el cambio de modelo', {}, token);
+        return report(false, 'Claude did not confirm the model change', {}, token);
       }
     }
     if (s.thinking === 'off') {
       await closeOverlay();
-      return report(true, `Modelo aplicado: ${targetName}`, { already: !changed }, token);
+      return report(true, `Model applied: ${targetName}`, { already: !changed }, token);
     }
     items = getClaudeMenuItems();
     if (!items.some((it) => it.getAttribute('role') === 'menuitemradio')) {
@@ -868,17 +891,17 @@
     }
     if (!items) {
       await closeOverlay();
-      return report(false, 'No pude abrir el menú de Claude para el pensamiento', { partial: true }, token);
+      return report(false, 'Could not open Claude menu for thinking', { partial: true }, token);
     }
     const toggle = getClaudeToggle(items);
     if (!toggle) {
       await closeOverlay();
-      return report(true, `Modelo aplicado: ${targetName} (sin opción de pensamiento)`,
+      return report(true, `Model applied: ${targetName} (no thinking option)`,
         { noLevels: true }, token);
     }
     if (isItemLocked(toggle)) {
       await closeOverlay();
-      return report(false, 'El pensamiento ampliado no está disponible en tu cuenta',
+      return report(false, 'Extended thinking is not available for your account',
         { partial: true, unavailable: true }, token);
     }
     const want = s.thinking !== 'low';
@@ -893,7 +916,7 @@
       }
       let okToggle = Boolean(clicked && getSelectedState(toggle) === want);
       if (!okToggle) {
-        // Si el menú se cerró, reabrirlo y verificar el toggle real.
+        // If the menu closed, reopen it and verify the real toggle.
         const p = findClaudePicker();
         if (p) clickElement(p);
         const reopened = await waitFor(() => {
@@ -909,15 +932,15 @@
       }
       if (!okToggle) {
         await closeOverlay();
-        return report(false, 'Claude no confirmó el nivel de pensamiento', { partial: true }, token);
+        return report(false, 'Claude did not confirm the thinking level', { partial: true }, token);
       }
     }
     await closeOverlay();
-    return report(true, `Aplicado: ${targetName} · pensamiento ${s.thinking}`, {}, token);
+    return report(true, `Applied: ${targetName} · thinking ${s.thinking}`, {}, token);
   }
 
   // ---------------------------------------------------------------------------
-  // ChatGPT: selector unificado de "intelligence" (Fast/Balanced/Advanced/.../Pro)
+  // ChatGPT: unified "intelligence" picker (Fast/Balanced/Advanced/.../Pro)
   // ---------------------------------------------------------------------------
 
   function findChatGptPicker() {
@@ -969,13 +992,13 @@
 
   async function runChatGptFlow(s, token, isCancelled) {
     const picker = await waitFor(findChatGptPicker, READY_TIMEOUT_MS, 300, isCancelled);
-    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelado' };
+    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelled' };
     if (cancelledByUser) return cancelledResult(token);
     if (!picker) {
-      return report(false, 'No encontré el selector de modelo de ChatGPT', { unavailable: true }, token);
+      return report(false, 'ChatGPT model selector not found', { unavailable: true }, token);
     }
     if (matchesQuery(getPickerModelText(picker), s.modelQuery)) {
-      return report(true, `Ya estaba en ${s.modelQuery}`, { already: true }, token);
+      return report(true, `Already on ${s.modelQuery}`, { already: true }, token);
     }
     let items = getChatGptMenuItems();
     if (!items.length) {
@@ -993,23 +1016,23 @@
     }
     if (!items) {
       await closeOverlay();
-      return report(false, 'No se abrió el selector de inteligencia de ChatGPT', { unavailable: true }, token);
+      return report(false, 'ChatGPT intelligence picker did not open', { unavailable: true }, token);
     }
     const matches = items.filter((it) => matchesModelItem(it, s.modelQuery));
     if (!matches.length) {
       await closeOverlay();
-      return report(false, `No encontré "${s.modelQuery}" en ChatGPT`, { unavailable: true }, token);
+      return report(false, `Could not find "${s.modelQuery}" in ChatGPT`, { unavailable: true }, token);
     }
     const target = matches.find((it) => !isItemLocked(it));
     if (!target) {
       await closeOverlay();
-      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" no está disponible en tu cuenta`,
+      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" is not available for your account`,
         { unavailable: true }, token);
     }
     const targetName = getItemLabelText(target).slice(0, 60);
     if (getSelectedState(target) === true) {
       await closeOverlay();
-      return report(true, `Ya estaba en ${targetName}`, { already: true }, token);
+      return report(true, `Already on ${targetName}`, { already: true }, token);
     }
     clickElement(target);
     const confirmed = await waitFor(() => {
@@ -1024,14 +1047,14 @@
     }
     if (!confirmed) {
       await closeOverlay();
-      return report(false, 'ChatGPT no confirmó el cambio de modelo', {}, token);
+      return report(false, 'ChatGPT did not confirm the model change', {}, token);
     }
     await closeOverlay();
-    return report(true, `Modelo aplicado: ${targetName}`, {}, token);
+    return report(true, `Model applied: ${targetName}`, {}, token);
   }
 
   // ---------------------------------------------------------------------------
-  // Z.ai (GLM): button.modelSelectorButton + menu con button[aria-label="model-item"]
+  // Z.ai (GLM): button.modelSelectorButton + menu with button[aria-label="model-item"]
   // ---------------------------------------------------------------------------
 
   function findZaiPicker() {
@@ -1061,13 +1084,13 @@
 
   async function runZaiFlow(s, token, isCancelled) {
     const picker = await waitFor(findZaiPicker, READY_TIMEOUT_MS, 300, isCancelled);
-    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelado' };
+    if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelled' };
     if (cancelledByUser) return cancelledResult(token);
     if (!picker) {
-      return report(false, 'No encontré el selector de modelo de Z.ai', { unavailable: true }, token);
+      return report(false, 'Z.ai model selector not found', { unavailable: true }, token);
     }
     if (matchesQuery(getPickerModelText(picker), s.modelQuery)) {
-      return report(true, `Ya estaba en ${s.modelQuery}`, { already: true }, token);
+      return report(true, `Already on ${s.modelQuery}`, { already: true }, token);
     }
     let items = getZaiMenuItems();
     if (!items.length) {
@@ -1083,23 +1106,23 @@
     }
     if (!items) {
       await closeOverlay();
-      return report(false, 'No se abrió el selector de modelo de Z.ai', { unavailable: true }, token);
+      return report(false, 'Z.ai model selector did not open', { unavailable: true }, token);
     }
     const matches = items.filter((it) => matchesModelItem(it, s.modelQuery));
     if (!matches.length) {
       await closeOverlay();
-      return report(false, `No encontré "${s.modelQuery}" en Z.ai`, { unavailable: true }, token);
+      return report(false, `Could not find "${s.modelQuery}" in Z.ai`, { unavailable: true }, token);
     }
     const target = matches.find((it) => !isItemLocked(it));
     if (!target) {
       await closeOverlay();
-      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" no está disponible en tu cuenta`,
+      return report(false, `"${getItemLabelText(matches[0]).slice(0, 40)}" is not available for your account`,
         { unavailable: true }, token);
     }
     const targetName = getItemLabelText(target).slice(0, 60);
     if (getSelectedState(target) === true) {
       await closeOverlay();
-      return report(true, `Ya estaba en ${targetName}`, { already: true }, token);
+      return report(true, `Already on ${targetName}`, { already: true }, token);
     }
     clickElement(target);
     const confirmed = await waitFor(() => {
@@ -1114,14 +1137,14 @@
     }
     if (!confirmed) {
       await closeOverlay();
-      return report(false, 'Z.ai no confirmó el cambio de modelo', {}, token);
+      return report(false, 'Z.ai did not confirm the model change', {}, token);
     }
     await closeOverlay();
-    return report(true, `Modelo aplicado: ${targetName}`, {}, token);
+    return report(true, `Model applied: ${targetName}`, {}, token);
   }
 
   // ---------------------------------------------------------------------------
-  // DeepSeek: radios de modo (instant/expert/vision) + toggle DeepThink
+  // DeepSeek: mode radios (instant/expert/vision) + DeepThink toggle
   // ---------------------------------------------------------------------------
 
   function deepSeekModeOf(text) {
@@ -1163,7 +1186,7 @@
     const byMode = radios.find((r) => deepSeekModeOf(getItemText(r)) === targetMode);
     if (byMode) return byMode;
     const recognized = radios.map((r) => deepSeekModeOf(getItemText(r))).filter(Boolean);
-    // Mapeo por posición solo si el menú tiene las 3 opciones y ninguna usa
+    // Positional mapping only if the menu has all 3 options and none uses
     // vocabulario conocido (interfaz en otro idioma).
     if (radios.length !== 3 || recognized.length) return null;
     const index = DEEPSEEK_ORDER.indexOf(targetMode);
@@ -1187,10 +1210,10 @@
     let trigger = null;
     if (radios.length < 2) {
       trigger = await waitFor(findDeepSeekTrigger, READY_TIMEOUT_MS, 300, isCancelled);
-      if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelado' };
+      if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelled' };
       if (cancelledByUser) return cancelledResult(token);
       if (!trigger) {
-        return report(false, 'No encontré el selector de modelo de DeepSeek', { unavailable: true }, token);
+        return report(false, 'DeepSeek model selector not found', { unavailable: true }, token);
       }
       clickElement(trigger);
       radios = await waitFor(() => {
@@ -1204,16 +1227,16 @@
     }
     if (!radios || radios.length < 2) {
       await closeOverlay();
-      return report(false, 'No se abrió el selector de modelo de DeepSeek', { unavailable: true }, token);
+      return report(false, 'DeepSeek model selector did not open', { unavailable: true }, token);
     }
     const target = pickDeepSeekOption(radios, s.modelQuery);
     if (!target) {
       await closeOverlay();
-      return report(false, `No encontré "${s.modelQuery}" en DeepSeek`, { unavailable: true }, token);
+      return report(false, `Could not find "${s.modelQuery}" in DeepSeek`, { unavailable: true }, token);
     }
     if (isItemLocked(target)) {
       await closeOverlay();
-      return report(false, `"${getItemLabelText(target).slice(0, 40)}" no está disponible en tu cuenta`,
+      return report(false, `"${getItemLabelText(target).slice(0, 40)}" is not available for your account`,
         { unavailable: true }, token);
     }
     const targetName = getItemLabelText(target).slice(0, 60);
@@ -1238,21 +1261,21 @@
       }
       if (!confirmed) {
         await closeOverlay();
-        return report(false, 'DeepSeek no confirmó el cambio de modelo', {}, token);
+        return report(false, 'DeepSeek did not confirm the model change', {}, token);
       }
     }
     await closeOverlay();
     if (s.thinking === 'off') {
-      return report(true, `Modelo aplicado: ${targetName}`, { already: !changed }, token);
+      return report(true, `Model applied: ${targetName}`, { already: !changed }, token);
     }
     const toggle = await waitFor(getDeepSeekThinkToggle, 1500, POLL_MS, isCancelled);
     if (isCancelled()) return cancelledResult(token);
     if (!toggle) {
-      return report(true, `Modelo aplicado: ${targetName} (sin opción de pensamiento)`,
+      return report(true, `Model applied: ${targetName} (no thinking option)`,
         { noLevels: true }, token);
     }
     if (isItemLocked(toggle)) {
-      return report(false, 'DeepThink no está disponible en tu cuenta', { partial: true, unavailable: true }, token);
+      return report(false, 'DeepThink is not available for your account', { partial: true, unavailable: true }, token);
     }
     const want = s.thinking !== 'low';
     if (isDeepSeekToggleOn(toggle) !== want) {
@@ -1260,34 +1283,34 @@
       const okToggle = await waitFor(() => isDeepSeekToggleOn(toggle) === want, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
       if (isCancelled()) return cancelledResult(token);
       if (!okToggle) {
-        return report(false, 'DeepSeek no confirmó el DeepThink', { partial: true }, token);
+        return report(false, 'DeepSeek did not confirm DeepThink', { partial: true }, token);
       }
     }
-    return report(true, `Aplicado: ${targetName} · pensamiento ${s.thinking}`, {}, token);
+    return report(true, `Applied: ${targetName} · thinking ${s.thinking}`, {}, token);
   }
 
   // ---------------------------------------------------------------------------
-  // Dispatcher / ciclo de vida
+  // Dispatcher / lifecycle
   // ---------------------------------------------------------------------------
 
   async function applyGeminiOnce(options = {}) {
     const token = ++runToken;
     const targetSettings = { ...settings };
     if (!targetSettings.enabled && !options.manual) {
-      return { ok: false, skipped: true, message: 'Extensión desactivada' };
+      return { ok: false, skipped: true, message: 'Extension disabled' };
     }
     if (options.manual) cancelledByUser = false;
     const isCancelled = () => token !== runToken || cancelledByUser;
     applyingToken = token;
     try {
       const picker = await waitFor(findGeminiPicker, options.manual ? 4000 : READY_TIMEOUT_MS, 300, isCancelled);
-      if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelado' };
+      if (token !== runToken) return { ok: false, cancelled: true, message: 'Cancelled' };
       if (cancelledByUser) return cancelledResult(token);
       if (!picker) {
-        return report(false, 'No encontré el selector de modelo de Gemini', {}, token);
+        return report(false, 'Gemini model selector not found', {}, token);
       }
       if (isGeminiApplied(picker, targetSettings)) {
-        return report(true, `Ya estaba en ${targetSettings.modelQuery}` +
+        return report(true, `Already on ${targetSettings.modelQuery}` +
           (targetSettings.thinking === 'off' ? '' : ` (${targetSettings.thinking})`), { already: true }, token);
       }
       const result = await performGeminiSwitch(targetSettings, token);
@@ -1301,7 +1324,7 @@
       if (token === runToken) {
         return report(false, `Error: ${error?.message || error}`, {}, token);
       }
-      return { ok: false, cancelled: true, message: 'Cancelado' };
+      return { ok: false, cancelled: true, message: 'Cancelled' };
     } finally {
       if (applyingToken === token) applyingToken = null;
     }
@@ -1311,7 +1334,7 @@
     const token = ++runToken;
     const targetSettings = { ...settings };
     if (!targetSettings.enabled && !options.manual) {
-      return { ok: false, skipped: true, message: 'Extensión desactivada' };
+      return { ok: false, skipped: true, message: 'Extension disabled' };
     }
     if (options.manual) cancelledByUser = false;
     const isCancelled = () => token !== runToken || cancelledByUser;
@@ -1321,13 +1344,13 @@
       if (SITE_ID === 'chatgpt') return await runChatGptFlow(targetSettings, token, isCancelled);
       if (SITE_ID === 'deepseek') return await runDeepSeekFlow(targetSettings, token, isCancelled);
       if (SITE_ID === 'zai') return await runZaiFlow(targetSettings, token, isCancelled);
-      return report(false, 'Sitio no soportado', {}, token);
+      return report(false, 'Unsupported site', {}, token);
     } catch (error) {
       await closeOverlay().catch(() => {});
       if (token === runToken) {
         return report(false, `Error: ${error?.message || error}`, {}, token);
       }
-      return { ok: false, cancelled: true, message: 'Cancelado' };
+      return { ok: false, cancelled: true, message: 'Cancelled' };
     } finally {
       if (applyingToken === token) applyingToken = null;
     }
@@ -1375,7 +1398,7 @@
         try {
           await performGeminiSwitch({ ...settings }, token);
         } catch {
-          // Si falla la recuperación, seguimos intentando hasta agotar el margen.
+          // If recovery fails, keep trying until the window runs out.
         } finally {
           if (applyingToken === token) applyingToken = null;
         }
@@ -1401,7 +1424,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Configuración multi-sitio
+  // Multi-site configuration
   // ---------------------------------------------------------------------------
 
   function sanitizeSiteSettings(siteDef, raw) {

@@ -46,7 +46,7 @@
 
     function modelLabel(id) {
       const model = CFG.models.find((entry) => entry.id === id);
-      return model ? model.label : id;
+      return model ? (model.pickerLabel || model.label) : id;
     }
 
     function renderPicker() {
@@ -128,6 +128,7 @@
         });
         item.append(make('span', { class: 'label' }, model.label));
         if (model.description) item.append(make('span', { class: 'sublabel' }, model.description));
+        if (model.code) item.append(make('span', { class: 'sublabel' }, model.code));
         if (locked) item.append(make('mat-icon', { 'data-mat-icon-name': 'lock' }));
         item.addEventListener('click', () => {
           if (locked) {

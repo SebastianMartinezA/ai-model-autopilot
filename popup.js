@@ -6,35 +6,35 @@ const SITE_DEFS = {
     url: 'gemini.google.com',
     defaults: { enabled: true, modelQuery: 'neon', thinking: 'high' },
     supportsThinking: true,
-    hint: 'Al abrir gemini.google.com busca "neon", lo elige si está disponible y pone pensamiento alto. Si no aparece o está bloqueado, no cambia nada.'
+    hint: 'When gemini.google.com opens, looks for "neon", selects it if available, and sets thinking to High. If it is missing or locked, nothing changes.'
   },
   chatgpt: {
     label: 'ChatGPT',
     url: 'chatgpt.com',
     defaults: { enabled: true, modelQuery: 'pro', thinking: 'off' },
     supportsThinking: false,
-    hint: 'Al abrir chatgpt.com elige la opción del selector de inteligencia que coincida con el texto (por defecto "pro"). Si no está en tu cuenta, no cambia nada.'
+    hint: 'When chatgpt.com opens, selects the intelligence picker option matching the text (default "pro"). If it is not available on your account, nothing changes.'
   },
   claude: {
     label: 'Claude',
     url: 'claude.ai',
     defaults: { enabled: true, modelQuery: 'opus', thinking: 'high' },
     supportsThinking: true,
-    hint: 'Al abrir claude.ai elige el modelo que coincida (por defecto "opus") y activa "Adaptive thinking" si existe. "Bajo" lo desactiva; "No tocar" lo deja como está.'
+    hint: 'When claude.ai opens, selects the matching model (default "opus") and enables "Adaptive thinking" if present. Low turns it off; Leave untouched keeps it as is.'
   },
   deepseek: {
     label: 'DeepSeek',
     url: 'chat.deepseek.com',
     defaults: { enabled: true, modelQuery: 'expert', thinking: 'high' },
     supportsThinking: true,
-    hint: 'Al abrir chat.deepseek.com elige el modo (por defecto "expert") y activa DeepThink si existe. "Bajo" apaga DeepThink; "No tocar" no lo toca.'
+    hint: 'When chat.deepseek.com opens, selects the mode (default "expert") and enables DeepThink if present. Low turns DeepThink off; Leave untouched does not touch it.'
   },
   zai: {
     label: 'Z.ai (GLM)',
     url: 'chat.z.ai',
     defaults: { enabled: true, modelQuery: 'GLM-5.4', thinking: 'off' },
     supportsThinking: false,
-    hint: 'Al abrir chat.z.ai elige el modelo GLM que coincida con el texto (por defecto "GLM-5.4"), solo si está disponible en tu cuenta.'
+    hint: 'When chat.z.ai opens, selects the GLM model matching the text (default "GLM-5.4"), only if it is available on your account.'
   }
 };
 
@@ -70,19 +70,19 @@ function siteIdFromTab(tab) {
     if (host === 'chat.deepseek.com' || host === 'deepseek.com') return 'deepseek';
     if (host === 'chat.z.ai' || host === 'z.ai') return 'zai';
   } catch {
-    // URL no accesible para esta pestaña
+    // URL not accessible for this tab
   }
   return null;
 }
 
 function showResult(result) {
   if (!result) {
-    resultEl.textContent = 'Sin datos todavía.';
+    resultEl.textContent = 'No data yet.';
     resultEl.className = 'result';
     return;
   }
   const time = result.at
-    ? new Date(result.at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+    ? new Date(result.at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })
     : '';
   resultEl.textContent = `${result.message || ''}${time ? ` (${time})` : ''}`;
   resultEl.className = `result ${result.ok ? 'ok' : 'err'}`;
@@ -114,21 +114,21 @@ async function loadResultForSite() {
 async function refreshTabInfo() {
   const def = SITE_DEFS[siteId];
   if (!activeTab?.id || siteIdFromTab(activeTab) !== siteId) {
-    tabInfoEl.textContent = `Abrí una pestaña de ${def.url} para aplicar desde acá.`;
+    tabInfoEl.textContent = `Open a ${def.url} tab to apply from here.`;
     return;
   }
   try {
     const state = await chrome.tabs.sendMessage(activeTab.id, { type: 'AI_GET_STATE' });
     if (!state) {
-      tabInfoEl.textContent = `Pestaña actual: ${def.label}`;
+      tabInfoEl.textContent = `Current tab: ${def.label}`;
     } else if (!state.pickerFound) {
-      tabInfoEl.textContent = `Pestaña actual: ${def.label} (todavía no cargó el selector)`;
+      tabInfoEl.textContent = `Current tab: ${def.label} (selector not loaded yet)`;
     } else {
-      tabInfoEl.textContent = `Pestaña actual: ${def.label} · selector detectado` +
-        (state.appliedNow ? ' · ya aplicado' : '');
+      tabInfoEl.textContent = `Current tab: ${def.label} · selector detected` +
+        (state.appliedNow ? ' · already applied' : '');
     }
   } catch {
-    tabInfoEl.textContent = `Pestaña actual: ${def.label} (recargá la página para activar la extensión)`;
+    tabInfoEl.textContent = `Current tab: ${def.label} (reload the page to activate the extension)`;
   }
 }
 
@@ -157,7 +157,7 @@ async function loadSettings() {
   const tabSite = siteIdFromTab(activeTab);
   siteId = tabSite || 'gemini';
   if (!stored.sites) {
-    // Guardamos el formato nuevo para que el content script y el popup coincidan.
+    // Save the new format so the content script and popup agree.
     await chrome.storage.local.set({ sites: sitesStore });
   }
   siteSelectEl.value = siteId;
@@ -177,7 +177,7 @@ async function saveCurrentSite() {
   try {
     await chrome.storage.local.set({ sites: sitesStore });
   } catch {
-    // sin storage no hay nada que guardar
+    // without storage there is nothing to save
   }
 }
 
@@ -198,20 +198,20 @@ siteSelectEl.addEventListener('change', async () => {
 applyNowEl.addEventListener('click', async () => {
   applyNowEl.disabled = true;
   const originalText = applyNowEl.textContent;
-  applyNowEl.textContent = 'Aplicando...';
+  applyNowEl.textContent = 'Applying...';
   try {
     await saveCurrentSite();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) throw Object.assign(new Error('No hay pestaña activa'), { userFacing: true });
+    if (!tab?.id) throw Object.assign(new Error('No active tab'), { userFacing: true });
     const tabSite = siteIdFromTab(tab);
-    if (!tabSite) throw Object.assign(new Error('Sitio no soportado'), { userFacing: true });
+    if (!tabSite) throw Object.assign(new Error('Unsupported site'), { userFacing: true });
     if (tabSite !== siteId) {
-      throw Object.assign(new Error(`La pestaña activa es ${SITE_DEFS[tabSite].label}, no ${SITE_DEFS[siteId].label}`),
+      throw Object.assign(new Error(`The active tab is ${SITE_DEFS[tabSite].label}, not ${SITE_DEFS[siteId].label}`),
         { userFacing: true });
     }
     const response = await chrome.tabs.sendMessage(tab.id, { type: 'AI_APPLY_NOW' });
     if (!response) {
-      showResult({ ok: false, message: 'Sin respuesta de la página' });
+      showResult({ ok: false, message: 'No response from the page' });
     } else {
       showResult(response);
     }
@@ -221,7 +221,7 @@ applyNowEl.addEventListener('click', async () => {
       ok: false,
       message: err?.userFacing
         ? err.message
-        : 'Abrí una pestaña de Gemini, ChatGPT, Claude, DeepSeek o Z.ai y volvé a intentar'
+        : 'Open a Gemini, ChatGPT, Claude, DeepSeek, or Z.ai tab and try again'
     });
   } finally {
     applyNowEl.disabled = false;

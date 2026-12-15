@@ -19,13 +19,14 @@
   <script>
     const CFG = /*CONFIG*/;
     const MODELS = [
-      { id: 'sonnet', label: 'Sonnet 4.6', desc: 'Balanced everyday model' },
-      { id: 'opus', label: 'Opus 4.7', desc: 'Most intelligent model' },
-      { id: 'haiku', label: 'Haiku 4.5', desc: 'Fastest model' }
+      { id: 'sonnet', label: CFG.effort ? 'Sonnet 5.5' : 'Sonnet 4.6', desc: 'Balanced everyday model' },
+      { id: 'opus', label: CFG.effort ? 'Opus 5.5' : 'Opus 4.7', desc: 'Most intelligent model' },
+      { id: 'haiku', label: CFG.effort ? 'Haiku 5.5' : 'Haiku 4.5', desc: 'Fastest model' }
     ];
     const state = window.mockState = {
       model: CFG.initialModel || 'sonnet',
       thinking: CFG.initialThinking !== false ? true : false,
+      effort: CFG.initialEffort || 'low',
       clicks: [],
       menuOpens: 0
     };
@@ -41,9 +42,12 @@
       return node;
     }
 
+    function cap(v) { return v.charAt(0).toUpperCase() + v.slice(1); }
+
     function renderPicker() {
       const m = MODELS.find((x) => x.id === state.model);
-      picker.textContent = m ? m.label : state.model;
+      const base = m ? m.label : state.model;
+      picker.textContent = CFG.effort ? `${base} ${cap(state.effort)}` : base;
       picker.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     }
 
@@ -88,22 +92,57 @@
         });
         menu.append(item);
       }
-      const toggle = make('div', {
-        role: 'menuitem',
-        'aria-checked': String(state.thinking),
-        tabindex: '-1'
-      }, 'Adaptive thinking');
-      toggle.addEventListener('click', () => {
-        if (CFG.refuseThinking) {
-          state.clicks.push('refuse-thinking');
-          closeMenu();
-          return;
-        }
-        state.clicks.push('thinking-toggle');
-        state.thinking = !state.thinking;
-        toggle.setAttribute('aria-checked', String(state.thinking));
-      });
-      menu.append(toggle);
+      if (CFG.effort) {
+        const addEffort = () => {
+          if (!menu) return;
+          const effort = make('div', {
+            role: 'menuitem',
+            'aria-haspopup': 'menu',
+            'aria-expanded': 'false',
+            tabindex: '-1'
+          }, `Effort ${cap(state.effort)}`);
+          effort.addEventListener('click', () => {
+            state.clicks.push('effort-menu');
+            effort.setAttribute('aria-expanded', 'true');
+            const sub = make('div', { role: 'menu' });
+            for (const level of ['low', 'medium', 'high']) {
+              const opt = make('div', {
+                role: 'menuitemradio',
+                'aria-checked': String(state.effort === level),
+                tabindex: '-1'
+              }, cap(level));
+              opt.addEventListener('click', () => {
+                state.clicks.push('effort:' + level);
+                state.effort = level;
+                renderPicker();
+                closeMenu();
+              });
+              sub.append(opt);
+            }
+            menu.append(sub);
+          });
+          menu.append(effort);
+        };
+        if (CFG.delayedEffort) setTimeout(addEffort, 700);
+        else addEffort();
+      } else {
+        const toggle = make('div', {
+          role: 'menuitem',
+          'aria-checked': String(state.thinking),
+          tabindex: '-1'
+        }, 'Adaptive thinking');
+        toggle.addEventListener('click', () => {
+          if (CFG.refuseThinking) {
+            state.clicks.push('refuse-thinking');
+            closeMenu();
+            return;
+          }
+          state.clicks.push('thinking-toggle');
+          state.thinking = !state.thinking;
+          toggle.setAttribute('aria-checked', String(state.thinking));
+        });
+        menu.append(toggle);
+      }
       overlay.append(menu);
     }
 

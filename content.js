@@ -285,10 +285,19 @@
     } catch {
       // noop
     }
-    element.click();
     if (element instanceof HTMLElement) {
-      element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      const base = { bubbles: true, cancelable: true, button: 0 };
+      const pointer = { ...base, pointerType: 'mouse', isPrimary: true };
+      if (typeof PointerEvent === 'function') {
+        element.dispatchEvent(new PointerEvent('pointerdown', pointer));
+      }
+      element.dispatchEvent(new MouseEvent('mousedown', base));
+      if (typeof PointerEvent === 'function') {
+        element.dispatchEvent(new PointerEvent('pointerup', pointer));
+      }
+      element.dispatchEvent(new MouseEvent('mouseup', base));
     }
+    element.click();
   }
 
   function hoverElement(element) {
@@ -807,7 +816,25 @@
   function getClaudeToggle(items) {
     return items.find((item) =>
       !item.querySelector('[role="menuitemradio"]') &&
-      /adaptive thinking|extended thinking|thinking|pensamiento/i.test(normalize(item.textContent))
+      /adaptive thinking|extended thinking|thinking|pensamiento/i.test(
+        normalize(item.innerText || item.textContent)
+      )
+    ) || null;
+  }
+
+  function claudeEffortFromText(text) {
+    const t = normalize(text).toLowerCase();
+    if (/\b(low|bajo|baja)\b/.test(t)) return 'low';
+    if (/\b(medium|medio|media)\b/.test(t)) return 'medium';
+    if (/\b(high|alto|alta|extra|max|máximo|maximo)\b/.test(t)) return 'high';
+    return null;
+  }
+
+  function getClaudeEffortTrigger(items) {
+    return items.find((item) =>
+      item.getAttribute('role') === 'menuitem' &&
+      !item.querySelector('[role="menuitemradio"]') &&
+      /\beffort\b/i.test(normalize(item.innerText || item.textContent))
     ) || null;
   }
 
@@ -892,6 +919,60 @@
     if (!items) {
       await closeOverlay();
       return report(false, 'Could not open Claude menu for thinking', { partial: true }, token);
+    }
+    await sleep(300);
+    items = getClaudeMenuItems();
+    if (!getClaudeEffortTrigger(items) && !getClaudeToggle(items)) {
+      const richer = await waitFor(() => {
+        const list = getClaudeMenuItems();
+        return getClaudeEffortTrigger(list) || getClaudeToggle(list) ? list : null;
+      }, 1800, 100, isCancelled);
+      if (richer) items = richer;
+    }
+    const effortTrigger = getClaudeEffortTrigger(items);
+    if (effortTrigger) {
+      const currentPicker = findClaudePicker();
+      const currentLevel = claudeEffortFromText(getPickerModelText(currentPicker || picker)) ||
+        claudeEffortFromText(effortTrigger.innerText || effortTrigger.textContent);
+      if (currentLevel !== s.thinking) {
+        if (isItemLocked(effortTrigger)) {
+          await closeOverlay();
+          return report(false, 'Claude effort level is not available for your account',
+            { partial: true, unavailable: true }, token);
+        }
+        clickElement(effortTrigger);
+        const effortOptions = await waitFor(() => {
+          const list = getClaudeMenuItems().filter((it) =>
+            it.getAttribute('role') === 'menuitemradio' &&
+            /^(low|medium|high|extra|max|bajo|medio|alto|máximo|maximo)\b/i.test(getItemLabelText(it))
+          );
+          return list.length ? list : null;
+        }, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
+        if (isCancelled()) {
+          await closeOverlay();
+          return cancelledResult(token);
+        }
+        const choice = effortOptions ? pickThinkingOption(effortOptions, s.thinking) : null;
+        if (!choice) {
+          await closeOverlay();
+          return report(false, `Claude effort level "${s.thinking}" is not available`, { partial: true }, token);
+        }
+        if (getSelectedState(choice.item) !== true) clickElement(choice.item);
+        const confirmed = await waitFor(() => {
+          const p = findClaudePicker();
+          return Boolean(p && claudeEffortFromText(getPickerModelText(p)) === s.thinking);
+        }, STEP_TIMEOUT_MS, POLL_MS, isCancelled);
+        if (isCancelled()) {
+          await closeOverlay();
+          return cancelledResult(token);
+        }
+        if (!confirmed) {
+          await closeOverlay();
+          return report(false, 'Claude did not confirm the effort level', { partial: true }, token);
+        }
+      }
+      await closeOverlay();
+      return report(true, `Applied: ${targetName} · thinking ${s.thinking}`, {}, token);
     }
     const toggle = getClaudeToggle(items);
     if (!toggle) {

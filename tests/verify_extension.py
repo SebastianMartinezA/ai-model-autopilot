@@ -444,6 +444,19 @@ def main():
                 clear_result(popup, "claude")
                 page, errors = open_mock(
                     context, "https://claude.ai/new", "https://claude.ai/**", MOCK_CLAUDE,
+                    {"effort": True, "delayedEffort": True, "initialModel": "opus", "initialEffort": "low"},
+                )
+                res = wait_for_result(popup, "claude", lambda r: bool(r.get("ok")))
+                page.wait_for_timeout(400)
+                st = state(page)
+                check("claude applies delayed effort submenu",
+                      st["effort"] == "high" and "effort:high" in st["clicks"]
+                      and res and res.get("ok") and not res.get("noLevels"), str((st, res)))
+                page.close()
+
+                clear_result(popup, "claude")
+                page, errors = open_mock(
+                    context, "https://claude.ai/new", "https://claude.ai/**", MOCK_CLAUDE,
                     {"initialModel": "opus", "initialThinking": False, "refuseThinking": True},
                 )
                 res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and r.get("partial"))

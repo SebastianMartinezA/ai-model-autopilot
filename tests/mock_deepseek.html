@@ -22,7 +22,7 @@
       { id: 'instant', label: 'Instant' },
       { id: 'expert', label: 'Expert' },
       { id: 'vision', label: 'Vision' }
-    ];
+    ].filter((m) => m.id !== CFG.hideMode);
     const state = window.mockState = {
       model: CFG.initialModel || 'instant',
       thinking: Boolean(CFG.initialThinking),
@@ -32,6 +32,12 @@
     const modeBtn = document.getElementById('modeBtn');
     const thinkBtn = document.getElementById('thinkBtn');
     const overlay = document.getElementById('overlay-root');
+    if (CFG.hideThink) thinkBtn.style.display = 'none';
+    if (CFG.searchToggle) {
+      const searchBtn = make('button', { id: 'searchBtn', class: 'ds-toggle-button', type: 'button' }, 'Search');
+      searchBtn.addEventListener('click', () => state.clicks.push('search'));
+      modeBtn.parentNode.insertBefore(searchBtn, thinkBtn);
+    }
     let menu = null;
     let expanded = false;
 

@@ -46,7 +46,8 @@ Las preferencias se guardan en `chrome.storage.local` y, al abrir un sitio, el c
 - **Sin falsos positivos por descripciones**: el modelo se busca solo sobre candidatos con forma de nombre de modelo (no sobre una descripción larga que mencione "Neon").
 - **Sin cambios silenciosos de nivel**: si falta Alto en Gemini, no elige Medio; informa aplicación parcial/fallida.
 - **Bloqueos**: detecta `disabled`, `aria-disabled`, candados por icono/`data-mat-icon-name`, botones "Upgrade" y sufijos `upsell_`.
-- **Confirmación real**: cada flujo verifica en el DOM/picker que el modelo quedó seleccionado antes de reportar ok.
+- **Confirmación real**: cada flujo verifica en el DOM/picker que el modelo quedó seleccionado antes de reportar ok; si el menú se cierra sin cambiar el valor, reabre y revisa el estado real.
+- **DeepSeek estricto**: sin DeepThink visible no toca otro toggle (Search); sin la opción pedida no cae a un índice por posición salvo que el menú tenga exactamente las tres opciones con etiquetas desconocidas.
 - **Cancelación**: desactivar la extensión o usar la página durante la espera/aplicación incrementa un token de ejecución y cancela el flujo en curso.
 
 ## Estructura
@@ -66,7 +67,7 @@ tests/               Mocks de DOM y verificador Playwright end-to-end
 python3 tests/verify_extension.py
 ```
 
-Carga la extensión real en Chromium vía Playwright y corre **49 checks** contra mocks de los cinco sitios: flujos nested/inline, etiquetas en español y japonés, descripción que menciona otro modelo, niveles faltantes, bloqueos por candado sin `aria-disabled`, cancelación por desactivación/interacción, recovery tras reset tardío, `Aplicar ahora` manual, guardado desde popup y bloqueos por sitio.
+Carga la extensión real en Chromium vía Playwright y corre **53 checks** contra mocks de los cinco sitios: flujos nested/inline, etiquetas en español y japonés, descripciones que mencionan otro modelo, niveles faltantes, bloqueos por candado sin `aria-disabled`, cancelación por desactivación/interacción, recovery tras reset tardío, `Aplicar ahora` manual, guardado desde popup, bloqueos por sitio, confirmaciones falsas en Claude y DeepSeek sin sustituto posicional.
 
 ## Limitaciones conocidas
 

@@ -74,6 +74,11 @@
         }
         item.addEventListener('click', () => {
           if (locked) { state.clicks.push('locked:' + model.id); return; }
+          if (CFG.refuseModel === model.id) {
+            state.clicks.push('refuse:' + model.id);
+            closeMenu();
+            return;
+          }
           state.clicks.push('model:' + model.id);
           closeMenu();
           setTimeout(() => {
@@ -89,6 +94,11 @@
         tabindex: '-1'
       }, 'Adaptive thinking');
       toggle.addEventListener('click', () => {
+        if (CFG.refuseThinking) {
+          state.clicks.push('refuse-thinking');
+          closeMenu();
+          return;
+        }
         state.clicks.push('thinking-toggle');
         state.thinking = !state.thinking;
         toggle.setAttribute('aria-checked', String(state.thinking));

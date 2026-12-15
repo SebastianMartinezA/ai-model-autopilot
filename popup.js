@@ -202,8 +202,13 @@ applyNowEl.addEventListener('click', async () => {
   try {
     await saveCurrentSite();
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!tab?.id) throw new Error('No hay pestaña activa');
-    if (!siteIdFromTab(tab)) throw new Error('Sitio no soportado');
+    if (!tab?.id) throw Object.assign(new Error('No hay pestaña activa'), { userFacing: true });
+    const tabSite = siteIdFromTab(tab);
+    if (!tabSite) throw Object.assign(new Error('Sitio no soportado'), { userFacing: true });
+    if (tabSite !== siteId) {
+      throw Object.assign(new Error(`La pestaña activa es ${SITE_DEFS[tabSite].label}, no ${SITE_DEFS[siteId].label}`),
+        { userFacing: true });
+    }
     const response = await chrome.tabs.sendMessage(tab.id, { type: 'AI_APPLY_NOW' });
     if (!response) {
       showResult({ ok: false, message: 'Sin respuesta de la página' });
@@ -211,8 +216,13 @@ applyNowEl.addEventListener('click', async () => {
       showResult(response);
     }
     await refreshTabInfo();
-  } catch {
-    showResult({ ok: false, message: 'Abrí una pestaña de Gemini, ChatGPT, Claude, DeepSeek o Z.ai y volvé a intentar' });
+  } catch (err) {
+    showResult({
+      ok: false,
+      message: err?.userFacing
+        ? err.message
+        : 'Abrí una pestaña de Gemini, ChatGPT, Claude, DeepSeek o Z.ai y volvé a intentar'
+    });
   } finally {
     applyNowEl.disabled = false;
     applyNowEl.textContent = originalText;

@@ -218,7 +218,7 @@ def main():
                     {"nested": True, "models": [
                         {"id": "4 hydrogen", "label": "4 Hydrogen", "description": "Everyday help"},
                         {"id": "4 carbon", "label": "4 Carbon",
-                         "description": "Recommended if Neon is unavailable"},
+                         "description": "Try Neon instead"},
                         {"id": "4 neon", "label": "4 Neon", "description": "High performance coding"},
                     ]},
                 )
@@ -405,6 +405,30 @@ def main():
                       bool(res and not res.get("ok") and res.get("unavailable")), str(res))
                 page.close()
 
+                clear_result(popup, "claude")
+                page, errors = open_mock(
+                    context, "https://claude.ai/new", "https://claude.ai/**", MOCK_CLAUDE,
+                    {"initialModel": "sonnet", "initialThinking": False, "refuseModel": "opus"},
+                )
+                res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and "no confirmó" in str(r.get("message")))
+                page.wait_for_timeout(400)
+                st = state(page)
+                check("claude modelo que no cambia no reporta ok",
+                      bool(res and not res.get("ok")) and st["model"] == "sonnet", str(res))
+                page.close()
+
+                clear_result(popup, "claude")
+                page, errors = open_mock(
+                    context, "https://claude.ai/new", "https://claude.ai/**", MOCK_CLAUDE,
+                    {"initialModel": "opus", "initialThinking": False, "refuseThinking": True},
+                )
+                res = wait_for_result(popup, "claude", lambda r: r.get("ok") is False and r.get("partial"))
+                page.wait_for_timeout(400)
+                st = state(page)
+                check("claude thinking que no cambia no reporta ok",
+                      bool(res and not res.get("ok")) and st["thinking"] is False, str(res))
+                page.close()
+
                 # --- 14. ChatGPT ---
                 clear_result(popup, "chatgpt")
                 page, errors = open_mock(
@@ -472,6 +496,32 @@ def main():
                       st["thinking"] is True and res and res.get("ok"), str(res))
                 check("deepseek cierra menu", page.locator('[role="menu"]').count() == 0)
                 check("deepseek sin errores JS", not errors, str(errors))
+                page.close()
+
+                clear_result(popup, "deepseek")
+                page, errors = open_mock(
+                    context, "https://chat.deepseek.com/", "https://chat.deepseek.com/**", MOCK_DEEPSEEK,
+                    {"initialModel": "instant", "initialThinking": False, "hideMode": "expert"},
+                )
+                res = wait_for_result(popup, "deepseek", lambda r: r.get("ok") is False and r.get("unavailable"))
+                page.wait_for_timeout(400)
+                st = state(page)
+                check("deepseek sin Expert no elige Vision por posicion",
+                      st["model"] == "instant" and "vision" not in st["clicks"]
+                      and bool(res and res.get("unavailable")), str(res))
+                page.close()
+
+                clear_result(popup, "deepseek")
+                page, errors = open_mock(
+                    context, "https://chat.deepseek.com/", "https://chat.deepseek.com/**", MOCK_DEEPSEEK,
+                    {"initialModel": "expert", "initialThinking": False,
+                     "hideThink": True, "searchToggle": True},
+                )
+                res = wait_for_result(popup, "deepseek", lambda r: bool(r.get("ok")))
+                page.wait_for_timeout(300)
+                st = state(page)
+                check("deepseek sin DeepThink no clickea Search",
+                      "search" not in st["clicks"] and bool(res and res.get("noLevels")), str(res))
                 page.close()
 
                 popup.close()

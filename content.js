@@ -171,12 +171,14 @@
     return true;
   }
 
-  // A secondary line that is a real model code ("4 Neon", "Gemini 3 Pro"), not
-  // prose like "Try Neon instead" or "Recommended if Neon is unavailable".
+  // A secondary line that is a real model code ("4 Neon", "Neon", "Gemini 3 Pro"),
+  // not prose like "Try Neon instead" or "Recommended if Neon is unavailable".
+  // Gemini 2026 shows the bare code ("Neon") under a descriptive title.
   function looksLikeModelCode(text) {
     const t = normalize(text);
     if (!looksLikeModelName(t)) return false;
     if (/^\d+(?:\.\d+)*\s+\p{L}/u.test(t)) return true;
+    if (/^\p{Lu}\p{L}*$/u.test(t)) return true;
     if (/^(?:gemini|gemma|gpt|chatgpt|claude|opus|sonnet|haiku|glm|deepseek)\b/i.test(t) && /\d/.test(t)) {
       return true;
     }

@@ -67,7 +67,7 @@ tests/               DOM mocks and end-to-end Playwright verifier
 python3 tests/verify_extension.py
 ```
 
-Loads the real extension in Chromium via Playwright and runs **55 checks** against mocks for all five sites: nested/inline flows, localized Spanish/Japanese menu labels, real Gemini descriptive-title + "4 Neon" code markup, descriptions that mention another model, missing levels, locks without `aria-disabled`, cancellation on disable/interaction, recovery after a late reset, manual **Apply now**, saving from the popup, per-site locks, false confirmations on Claude, and DeepSeek without positional fallback.
+Loads the real extension in Chromium via Playwright and runs **58 checks** against mocks for all five sites: nested/inline flows, localized Spanish/Japanese menu labels, real Gemini descriptive-title + "4 Neon" code markup, descriptions that mention another model, missing levels, locks without `aria-disabled`, cancellation on disable/interaction, recovery after a late reset, manual **Apply now**, saving from the popup, per-site locks, false confirmations on Claude, and DeepSeek without positional fallback.
 
 ## Known limitations
 

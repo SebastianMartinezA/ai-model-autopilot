@@ -252,6 +252,30 @@ def main():
                 check("gemini real model no JS errors", not errors, str(errors))
                 page.close()
 
+                # --- 4c. Gemini 2026 real: titulo descriptivo + codigo de una palabra "Neon" ---
+                clear_result(popup, "gemini")
+                page, errors = open_mock(
+                    context, "https://gemini.google.com/app", "https://gemini.google.com/**", MOCK_GEMINI,
+                    {"nested": True, "levelLabels": ["Bajo", "Medio", "Alto"],
+                     "models": [
+                         {"id": "auto", "label": "Automático",
+                          "description": "Se adapta a tus necesidades"},
+                         {"id": "helio", "label": "Ayuda en tu día a día",
+                          "code": "Helio", "pickerLabel": "Helio"},
+                         {"id": "neon", "label": "Análisis más detallado",
+                          "code": "Neon", "pickerLabel": "Neon"},
+                         {"id": "argon", "label": "Razonamiento avanzado",
+                          "description": "Try Neon instead", "code": "Argon", "pickerLabel": "Argon"},
+                     ]},
+                )
+                wait_for_model(page, "neon", "high")
+                st = state(page)
+                check("gemini bare Neon code under descriptive title",
+                      st["model"] == "neon" and st["level"] == "high" and "helio" not in st["clicks"],
+                      str(st))
+                check("gemini bare-code page no JS errors", not errors, str(errors))
+                page.close()
+
                 # --- 5. Gemini: faltan niveles (solo Low/Medium) ---
                 clear_result(popup, "gemini")
                 page, errors = open_mock(
